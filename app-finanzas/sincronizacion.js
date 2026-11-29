@@ -160,7 +160,10 @@
 
     function filaLocal(nombre, fila) {
       var t = ahora(), def = POR_DEFECTO[nombre] ? POR_DEFECTO[nombre](fila, t) : {};
-      return Object.assign({ id: --temp, user_id: uid, creado_en: t }, def, copia(fila));
+      var local = Object.assign({ id: --temp, user_id: uid, creado_en: t }, def, copia(fila));
+      if (nombre === "movimientos" || nombre === "metas_aportes") local.anotado_por = uid;
+      if (nombre === "metas_aportes" && !local.fecha) local.fecha = t;
+      return local;
     }
     function encolarCrear(nombre, fila, dudosa) {
       var local = filaLocal(nombre, fila);
@@ -250,6 +253,7 @@
             // lo que dependía de esa fila también se va (por ejemplo, los abonos de una deuda)
             Object.keys(estado).forEach(function (t) {
               if (!Array.isArray(estado[t]) || t === nombre) return;
+              if (nombre === "metas" && t === "metas_aportes") estado[t] = estado[t].filter(function (x) { return x.meta_id !== id; });
               if (nombre === "deudas" && t === "abonos") estado[t] = estado[t].filter(function (x) { return x.deuda_id !== id; });
               if (nombre === "grupos" && (t === "gastos_grupo" || t === "aportes_grupo")) estado[t] = estado[t].filter(function (x) { return x.grupo_id !== id; });
             });

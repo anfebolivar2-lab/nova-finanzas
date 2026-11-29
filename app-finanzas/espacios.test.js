@@ -87,3 +87,168 @@ test("envolver avisa si el espacio activo ya no existe", async () => {
   await f.cargar();
   assert.ok(perdido);
 });
+
+const casa = { id: 7, user_id: "ana", nombre: "Casa" };
+const miembros = [
+  { espacio_id: 7, user_id: "beto", nombre: "Beto", invitador_nombre: "Ana", email: "beto@ejemplo.com", estado: "activo" },
+  { espacio_id: 7, user_id: null, email: "Luz@ejemplo.com", estado: "pendiente" },
+  { espacio_id: 8, user_id: "luz", nombre: "Luz", estado: "activo" }
+];
+const metaCasa = { id: 7, espacio_id: 7, ahorrado: 999 };
+const aportes = [
+  { meta_id: 7, espacio_id: 7, anotado_por: "ana", monto: "30" },
+  { meta_id: 7, espacio_id: 7, anotado_por: "ana", monto: 3 },
+  { meta_id: 7, espacio_id: 7, anotado_por: "beto", monto: 10 },
+  { meta_id: 7, espacio_id: 7, anotado_por: "beto", monto: -20 },
+  { meta_id: 7, espacio_id: 7, monto: "texto" },
+  { meta_id: 100, espacio_id: 7, monto: 1000 }
+];
+
+test("dueña, miembro activo e invitación pendiente tienen permisos distintos", () => {
+  assert.equal(E.esDueno(casa, "ana"), true);
+  assert.equal(E.esDueno(casa, "beto"), false);
+  assert.equal(E.esDueno({ id: 1 }, "beto"), true);
+  assert.equal(E.esCompartido(casa, undefined, "ana"), false);
+  assert.equal(E.esCompartido(casa, undefined, "beto"), true);
+  assert.equal(E.esCompartido(casa, miembros.slice(1), "ana"), true);
+  assert.equal(E.esCompartido(null, miembros, "ana"), false);
+  assert.equal(E.puedeAnotar(casa, undefined, "ana"), true);
+  assert.equal(E.puedeAnotar(casa, miembros, "beto"), true);
+  assert.equal(E.puedeAnotar(casa, miembros, "luz"), false);
+  assert.equal(E.puedeAnotar(casa, undefined, "beto"), false);
+  assert.equal(E.puedeAnotar({ id: 4 }, undefined, "beto"), true);
+});
+
+test("nombres y autoría distinguen a la dueña, a otras personas y a quien mira", () => {
+  const nombres = E.nombresPorUsuario(miembros, [casa], "beto", "Beto");
+  assert.deepStrictEqual({ ...nombres }, { ana: "Ana", beto: "Tú", luz: "Luz" });
+  assert.equal(E.nombresPorUsuario(undefined, [casa], "beto").ana, "Quien creó el espacio");
+  assert.equal(E.quienAnoto({ anotado_por: "ana" }, nombres, "beto"), "Ana");
+  assert.equal(E.quienAnoto({ anotado_por: "luz" }, undefined, "beto"), "Otra persona");
+  for (const fila of [undefined, {}, { anotado_por: null }, { anotado_por: "beto" }]) {
+    assert.equal(E.quienAnoto(fila, nombres, "beto"), null);
+  }
+});
+
+test("el avance suma aportes válidos de la meta y agrupa por persona", () => {
+  assert.equal(E.totalMeta(metaCasa, aportes), 43);
+  assert.equal(E.totalMeta(metaCasa), 0);
+  assert.equal(E.totalMeta({ ahorrado: "25" }, aportes), 25);
+  for (const ahorrado of [undefined, null, "texto", -1, Infinity, true]) {
+    assert.equal(E.totalMeta({ ahorrado }), 0);
+  }
+  assert.equal(E.totalMeta(undefined, aportes), 0);
+  const nombres = E.nombresPorUsuario(miembros, [casa], "beto");
+  assert.deepStrictEqual(E.aportesPorPersona(metaCasa, aportes, nombres), [
+    { id: "ana", nombre: "Ana", total: 33 },
+    { id: "beto", nombre: "Tú", total: 10 }
+  ]);
+  assert.deepStrictEqual(E.aportesPorPersona(metaCasa), []);
+});
+
+test("invitaciones pendientes por correo y mensaje con el enlace de NOVA", () => {
+  assert.deepStrictEqual(E.invitacionesPendientes(miembros, "LUZ@EJEMPLO.COM"), [miembros[1]]);
+  assert.deepStrictEqual(E.invitacionesPendientes(miembros, miembros[0].email), []);
+  assert.deepStrictEqual(E.invitacionesPendientes(undefined, "LUZ@EJEMPLO.COM"), []);
+  assert.deepStrictEqual(E.invitacionesPendientes(miembros), []);
+  const texto = "¡Hola! Te invité al espacio «Casa» en NOVA. Entra a https://nova-finanzas.vercel.app con el correo luz@ejemplo.com (si no tienes cuenta, crea una con ese mismo correo) y acepta la invitación.";
+  assert.equal(E.textoInvitacion("Casa", "luz@ejemplo.com"), texto);
+  assert.equal(E.textoInvitacion("Casa", "luz@ejemplo.com", "Ana"), texto + " — Ana");
+});
+
+test("filtrar aísla el espacio compartido y conserva las metas personales en los demás", () => {
+  const d = {
+    ...datos(), usuarioId: "beto", miembros: miembros.slice(0, 2), metas_aportes: aportes,
+    espacios: [casa, { id: 8, user_id: "beto" }],
+    categorias: [{ id: 1, user_id: "ana" }, { id: 2, user_id: "beto" }, { id: 3 }],
+    metas: [metaCasa, { id: 8, ahorrado: 15 }, { id: 9, espacio_id: null }]
+  };
+  const vista = E.filtrar(d, 7);
+  assert.deepStrictEqual(vista.categorias.map((c) => c.id), [1]);
+  assert.deepStrictEqual(vista.metas, [{ ...metaCasa, ahorrado: 43 }]);
+  assert.notStrictEqual(vista.metas[0], metaCasa);
+  assert.equal(metaCasa.ahorrado, 999);
+  assert.deepStrictEqual(vista.metas_aportes, aportes.slice(0, 5));
+  for (const activo of [null, 8]) {
+    const propio = E.filtrar(d, activo);
+    assert.deepStrictEqual(propio.categorias, d.categorias.slice(1));
+    assert.deepStrictEqual(propio.metas, d.metas.slice(1));
+    assert.deepStrictEqual(propio.metas_aportes, []);
+    for (const tabla of E.POR_ESPACIO) {
+      assert.deepStrictEqual(propio[tabla], d[tabla].filter((f) => (f.espacio_id == null ? null : f.espacio_id) === activo));
+    }
+  }
+});
+
+test("la escritura individual y por lote usa la cuenta del espacio y protege las filas ajenas", async () => {
+  let activo = 7;
+  const base = {
+    id: "beto",
+    cargar: async () => ({
+      usuarioId: "beto", espacios: [casa], miembros,
+      cuentas: [{ id: 1 }, { id: 2, espacio_id: 7 }, { id: 3, espacio_id: 7 }],
+      movimientos: [{ id: 9, espacio_id: 7, anotado_por: "ana" }, { id: 10, espacio_id: 7, anotado_por: "beto" }]
+    }),
+    crear: async (tabla, fila) => fila,
+    crearVarios: async (tabla, filas) => filas,
+    actualizar: async (tabla, id, cambios) => cambios,
+    borrar: async () => {}
+  };
+  const f = E.envolver(base, { activo: () => activo });
+  await f.cargar();
+  const entrada = { tipo: "gasto", cuenta_id: 3, monto: 2, anotado_por: "ana", user_id: "beto" };
+  const esperado = { tipo: "gasto", cuenta_id: 2, monto: 2, espacio_id: 7, user_id: "ana" };
+  assert.deepStrictEqual(await f.crear("movimientos", entrada), esperado);
+  assert.deepStrictEqual(await f.crearVarios("movimientos", [entrada]), [esperado]);
+  assert.deepStrictEqual(await f.crear("metas_aportes", { meta_id: 7, monto: 3 }), {
+    user_id: "ana", espacio_id: 7, meta_id: 7, monto: 3
+  });
+  await assert.rejects(f.crear("movimientos", { ...entrada, transferencia: "x" }), /gastos e ingresos|pasar plata/);
+  await assert.rejects(f.borrar("movimientos", 9), /Solo quien lo anotó/);
+  await assert.rejects(f.actualizar("movimientos", 9, { monto: 3 }), /Solo quien lo anotó/);
+  assert.deepStrictEqual(await f.actualizar("movimientos", 10, { monto: 3, anotado_por: "ana" }), { monto: 3 });
+  await f.borrar("movimientos", 10);
+  await assert.rejects(f.crear("metas", { nombre: "No permitida" }), /Solo quien creó/);
+  await assert.rejects(f.guardarPerfil({ presupuesto_monto: 3 }), /Solo quien creó/);
+  activo = null;
+  assert.deepStrictEqual(await f.crear("movimientos", entrada), { tipo: "gasto", cuenta_id: 3, monto: 2 });
+});
+
+test("un aporte sin internet conserva a la dueña y muestra la autoría local sin enviarla", async () => {
+  const Sync = require("./sincronizacion.js");
+  const almacen = new Map();
+  const enviados = [];
+  const d = {
+    usuarioId: "beto", espacios: [casa], miembros,
+    metas: [metaCasa], metas_aportes: [], cuentas: [{ id: 2, espacio_id: 7 }]
+  };
+  let enLinea = true;
+  const base = Sync.envolver({
+    cargar: async () => d,
+    crear: async (tabla, fila) => {
+      enviados.push({ tabla, fila });
+      const aporte = { ...fila, id: 90, anotado_por: "beto" };
+      d[tabla].push(aporte);
+      return aporte;
+    }
+  }, {
+    usuarioId: "beto", enLinea: () => enLinea,
+    almacen: { get: async (k) => almacen.get(k), set: async (k, v) => almacen.set(k, v) }
+  });
+  const f = E.envolver(base, { activo: () => 7 });
+  await f.cargar();
+  enLinea = false;
+  const aporte = await f.crear("metas_aportes", { meta_id: 7, monto: 12 });
+  assert.equal(aporte.anotado_por, "beto");
+  assert.equal(aporte.user_id, "ana");
+  assert.equal((await f.cargar()).metas[0].ahorrado, 12);
+  assert.equal(base.pendientes(), 1);
+  assert.deepStrictEqual(enviados, []);
+  enLinea = true;
+  await base.sincronizar();
+  assert.deepStrictEqual(enviados, [{
+    tabla: "metas_aportes", fila: { meta_id: 7, monto: 12, espacio_id: 7, user_id: "ana" }
+  }]);
+  assert.equal((await f.cargar()).metas[0].ahorrado, 12);
+  assert.equal(base.pendientes(), 0);
+});
