@@ -220,6 +220,7 @@
     <div class="cabecera-contexto">
       <p id="cabecera-titulo" class="cabecera-titulo" hidden></p>
       <button type="button" id="btn-espacio" class="chip-espacio" aria-haspopup="dialog" aria-label="Cambiar de espacio"><span id="esp-ico" class="esp-ico" aria-hidden="true">👛</span><span id="esp-nombre">Principal</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <span id="comp-con" class="nota" hidden></span>
       <span id="cabecera-periodo" class="cabecera-periodo" hidden></span>
       <details class="periodo-inicio">
         <summary><span id="inicio-periodo"></span></summary>
@@ -237,6 +238,7 @@
   <main>
     <!-- INICIO -->
     <section class="vista" data-vista="inicio">
+      <div id="invitacion-espacio" hidden></div>
       <div id="aviso-nube-inicio" class="widgets"></div>
       <div id="encuesta-nube-inicio" class="widgets" aria-live="polite"></div>
       <p id="saludo" class="saludo"></p>
@@ -1399,10 +1401,28 @@
     <button type="button" class="peligro" id="espacio-borrar" hidden>Borrar este espacio</button>
     <p class="mensaje" id="espacio-mensaje" role="status"></p>
   </form>
+  <section id="comp-seccion" class="tarjeta formulario" aria-labelledby="comp-titulo" hidden>
+    <h2 id="comp-titulo">Compartir con tu pareja o familia</h2>
+    <p id="comp-demo" class="nota" hidden>En la demostración no se puede invitar a nadie.</p>
+    <div id="comp-personas" class="esp-lista"></div>
+    <form id="comp-form" class="formulario" hidden>
+      <label for="comp-correo">Correo de la otra persona</label>
+      <input id="comp-correo" type="email" maxlength="254" autocomplete="off" required>
+      <button type="submit" id="comp-invitar" class="primario">Invitar</button>
+      <p class="nota">Entra a NOVA con ese correo y verá tu invitación. Podrá ver todo lo de este espacio y anotar gastos, ingresos y aportes. Tú decides quién entra y quién sale.</p>
+    </form>
+    <button type="button" id="comp-copiar" hidden>Copiar mensaje para enviar</button>
+    <div id="comp-invitada" hidden>
+      <p id="comp-duena" class="nota"></p>
+      <button type="button" id="comp-salir" class="peligro">Salir de este espacio</button>
+    </div>
+    <p id="comp-mensaje" class="mensaje" role="status"></p>
+  </section>
 </section>
 <section id="pantalla-pasar" class="capa" aria-labelledby="pantalla-pasar-titulo" role="dialog" hidden>
   <div class="sub-cabecera"><button type="button" class="icono-btn" data-cerrar aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="pantalla-pasar-titulo" tabindex="-1">Pasar plata entre espacios</h1></div>
   <form id="form-pasar" class="formulario">
+    <p class="nota">Los espacios compartidos no se usan para pasar plata.</p>
     <label for="pasar-desde">Sale de</label>
     <select id="pasar-desde"></select>
     <label for="pasar-hacia">Llega a</label>
@@ -2022,6 +2042,7 @@
       <button type="button" id="btn-espacio-nuevo">+ Crear espacio</button>
       <button type="button" id="btn-espacio-pasar">⇄ Pasar plata</button>
     </div>
+    <p id="comp-ayuda" class="nota">Para compartir con tu pareja o familia, crea un espacio (por ejemplo «Casa») y tócalo para invitar. Principal es solo tuyo.</p>
   </div>
 </div>
 
