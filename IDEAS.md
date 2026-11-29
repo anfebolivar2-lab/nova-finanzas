@@ -61,7 +61,7 @@ Lista de funciones para ir sumando poco a poco, probadas una por una.
 
 ## Familia y grupos
 
-- Espacios compartidos con la pareja o la familia, cada uno con su teléfono.
+- ✅ Espacios compartidos con la pareja o la familia, cada uno con su teléfono.
 - Mesada para hijos: cuánto les das y en qué se les va.
 - ✅ Gastos de la casa entre roommates con saldo de quién le debe a quién. (grupos con saldos)
 
@@ -128,7 +128,7 @@ Lista de ideas propuestas para revisar; ninguna está hecha todavía.
 - ✅ Comparar tu gasto en servicios (luz, agua, gas) mes a mes.
 - ✅ Lista de compras del mercado con presupuesto y total en vivo.
 - ✅ Recordatorio de cancelar pruebas gratis antes de que cobren.
-- Ahorro por metas compartidas con la pareja.
+- ✅ Ahorro por metas compartidas con la pareja.
 - ✅ Calculadora de "horas de trabajo": cuántas horas te cuesta una compra.
 
 ## Deudas y crédito

@@ -79,7 +79,7 @@
   }
 
   function invitacionesPendientes(miembros, email) {
-    if (!email) return [];
+    if (typeof email !== "string" || !email) return [];
     return (miembros || []).filter(function (m) {
       return m.estado === "pendiente" && String(m.email || "").toLowerCase() === email.toLowerCase();
     });
@@ -99,7 +99,7 @@
       r.categorias = (d.categorias || []).filter(function (c) { return c.user_id === esp.user_id; });
       var metas = (d.metas || []).filter(function (m) { return m.espacio_id === activo; });
       var ids = new Set(metas.map(function (m) { return m.id; }));
-      r.metas_aportes = (d.metas_aportes || []).filter(function (a) { return a.espacio_id === activo && ids.has(a.meta_id); });
+      r.metas_aportes = (d.metas_aportes || []).filter(function (a) { return a && (a.espacio_id == null || a.espacio_id === activo) && ids.has(a.meta_id); });
       r.metas = metas.map(function (m) { return Object.assign({}, m, { ahorrado: totalMeta(m, r.metas_aportes) }); });
     } else {
       if (d.categorias) r.categorias = d.categorias.filter(function (c) { return c.user_id == null || c.user_id === d.usuarioId; });
@@ -193,6 +193,8 @@
         }
       } else if (!esDueno(destino, uid())) {
         throw new Error(soloDueno);
+      } else if (tabla === "metas_aportes" && destino && destino.user_id != null) {
+        nueva.user_id = destino.user_id;
       }
       return nueva;
     }
@@ -203,11 +205,16 @@
       });
     }
     var f = Object.assign({}, base, {
-      cargar: function () {
+      cargar: function (destino) {
+        var explicito = arguments.length > 0;
         return base.cargar().then(function (d) {
-          ultimo = d;
-          if (activo() != null && !(d.espacios || []).some(function (e) { return e.id === activo(); })) opciones.alPerder && opciones.alPerder();
-          return filtrar(d, activo());
+          ultimo = d.usuarioId == null && base.id ? Object.assign({}, d, { usuarioId: base.id }) : d;
+          var id = explicito ? destino : activo();
+          if (id != null && !(ultimo.espacios || []).some(function (e) { return e.id === id; })) {
+            if (!explicito && opciones.alPerder) opciones.alPerder();
+            id = null;
+          }
+          return filtrar(ultimo, id);
         });
       },
       crear: function (tabla, fila) {

@@ -763,6 +763,8 @@
     var txt = el("div", "mov-texto");
     var otraMoneda = m.moneda && m.moneda !== monedaBase() && num(m.monto_original) > 0;
     txt.append(el("strong", null, m.descripcion), el("small", null, c.nombre + (m.nota ? " · " + m.nota : "") + (otraMoneda && !ocultos ? " · " + Mon.formatoMonto(m.monto_original, m.moneda) : "")));
+    var autor = compartido(espacioActual()) && Esp.quienAnoto(m, nombresDelEspacio(espacioActual()), fuente.id);
+    if (autor) txt.append(el("small", "nota", "Anotó " + autor));
     var extra = el("div", "mov-extra");
     if (m.estado === "pendiente") extra.append(el("span", "chip pendiente", "Pendiente"));
     if (m.programado_id) extra.append(el("span", "chip", "🔁"));
@@ -789,6 +791,7 @@
       e.preventDefault(); abrirDetalle(m);
     });
 
+    if (!puedeCambiarMovimiento(m)) { fila.append(cuerpo); li.append(fila); return li; }
     var acciones = el("div", "mov-acciones"), menu = el("button", "icono-btn mov-menu", "⋯");
     menu.type = "button";
     menu.setAttribute("aria-label", "Acciones de " + m.descripcion);
@@ -1471,12 +1474,11 @@
     var ul = $("lista-limites");
     ul.replaceChildren();
     $("planes-vacio").hidden = !!(datos.limites.length || datos.metas.length);
-    if (!datos.limites.length) ul.append(el("li", "vacio", "Sin límites. Crea uno para controlar cuánto gastas en una categoría."));
+    if (!datos.limites.length) ul.append(el("li", "vacio", enEspacioAjeno() ? "Sin límites." : "Sin límites. Crea uno para controlar cuánto gastas en una categoría."));
     datos.limites.forEach(function (l) {
       var c = l.categoria_id != null ? categoria(l.categoria_id) : null;
       var e = estadoLimite(l), limite = num(l.monto), p = Math.min(100, (e.gastado / limite) * 100);
       var li = el("li", "limite");
-      li.tabIndex = 0; li.setAttribute("role", "button");
       var cab = el("div", "limite-cabeza");
       var ic = pintarIcono(el("span", "mov-icono chico"), c || { icono: "otro", color: "#2ee06f" });
       var txt = el("div", "mov-texto");
@@ -1489,8 +1491,11 @@
       var nota = el("span", "nota" + (resto < 0 ? " mal" : resto / limite < 0.15 ? " mal" : ""),
         !e.vigente ? "Este límite ya terminó." : dinero(e.gastado) + " de " + dinero(limite) + " · " + (resto >= 0 ? "te quedan " + dinero(resto) : "te pasaste por " + dinero(-resto)));
       li.append(cab, barra, nota);
-      li.addEventListener("click", function () { abrirLimite(l); });
-      li.addEventListener("keydown", function (ev) { if (ev.key === "Enter") abrirLimite(l); });
+      if (!enEspacioAjeno()) {
+        li.tabIndex = 0; li.setAttribute("role", "button");
+        li.addEventListener("click", function () { abrirLimite(l); });
+        li.addEventListener("keydown", function (ev) { if (ev.key === "Enter") abrirLimite(l); });
+      }
       ul.append(li);
     });
     pintarMetas();
@@ -1501,49 +1506,84 @@
     ul.replaceChildren();
     if (!datos.metas.length) ul.append(el("li", "vacio", "Todavía no tienes metas."));
     datos.metas.forEach(function (m) {
+      var compartida = m.espacio_id != null;
+      if (compartida) m.ahorrado = Esp.totalMeta(m, datos.metas_aportes);
       var p = Math.min(100, (num(m.ahorrado) / num(m.objetivo)) * 100);
       var li = el("li", "meta");
       var cab = el("div", "meta-cabeza");
       cab.append(el("strong", null, m.nombre), el("span", "nota", Math.round(p) + "%"));
       var barra = el("div", "barra"), s = el("span"); s.style.width = p + "%"; barra.append(s);
+      var etiquetaAbono;
       var abono = el("form", "meta-abono");
       var inp = el("input"); inp.inputMode = "numeric"; inp.placeholder = "Abonar, ej. 50 mil"; inp.setAttribute("aria-label", "Valor a abonar a " + m.nombre);
       var ok = el("button", "primario", "Abonar"); ok.type = "submit";
+      function borrarMeta() {
+        var origen = fuente, vista = datos, entrada = aPapelera("metas", m);
+        return origen.borrar("metas", m.id).then(function () {
+          [vista, origen.todo()].filter(Boolean).forEach(function (d) {
+            d.metas = d.metas.filter(function (x) { return x.id !== m.id; });
+            d.metas_aportes = (d.metas_aportes || []).filter(function (a) { return a.meta_id !== m.id; });
+          });
+          return entrada;
+        }).catch(function (err) {
+          quitarDePapelera(entrada.id, origen);
+          throw err;
+        });
+      }
+      var confirmarMeta = "¿Borrar la meta «" + m.nombre + "»?" +
+        (compartida && datos.metas_aportes.some(function (a) { return a.meta_id === m.id; }) ? " Sus aportes se borrarán al eliminarla." : "");
       var del = el("button", "peligro", "Borrar"); del.type = "button";
       var edit = el("button", "mini", "✏️ Editar"); edit.type = "button";
       edit.addEventListener("click", function () {
         abrirEditor({
           titulo: "Editar meta",
-          campos: [{ clave: "nombre", etiqueta: "¿Para qué ahorras?", tipo: "texto", valor: m.nombre, requerido: true, max: 60 }, { clave: "objetivo", etiqueta: "¿Cuánto necesitas?", tipo: "plata", valor: num(m.objetivo) }, { clave: "ahorrado", etiqueta: "Lo que llevas ahorrado", tipo: "plata", valor: num(m.ahorrado), permiteCero: true }, { clave: "fecha_limite", etiqueta: "¿Para cuándo? (opcional)", tipo: "fecha", valor: m.fecha_limite }],
-          guardar: function (v) { return fuente.actualizar("metas", m.id, { nombre: v.nombre, objetivo: v.objetivo, ahorrado: v.ahorrado, fecha_limite: v.fecha_limite || null }).then(function (n) { Object.assign(m, n); }); },
-          borrar: function () {
-            return Promise.resolve().then(function () {
-              aPapelera("metas", m);
-              return fuente.borrar("metas", m.id);
-            }).then(function () { datos.metas = datos.metas.filter(function (x) { return x.id !== m.id; }); });
+          campos: [{ clave: "nombre", etiqueta: "¿Para qué ahorras?", tipo: "texto", valor: m.nombre, requerido: true, max: 60 }, { clave: "objetivo", etiqueta: "¿Cuánto necesitas?", tipo: "plata", valor: num(m.objetivo) }, { clave: "ahorrado", etiqueta: "Lo que llevas ahorrado", tipo: "plata", valor: num(m.ahorrado), permiteCero: true }, { clave: "fecha_limite", etiqueta: "¿Para cuándo? (opcional)", tipo: "fecha", valor: m.fecha_limite }].filter(function (campo) { return !compartida || campo.clave !== "ahorrado"; }),
+          guardar: function (v) {
+            var cambios = { nombre: v.nombre, objetivo: v.objetivo, fecha_limite: v.fecha_limite || null };
+            if (!compartida) cambios.ahorrado = v.ahorrado;
+            return fuente.actualizar("metas", m.id, cambios).then(function (n) {
+              Object.assign(m, n);
+              if (compartida) m.ahorrado = Esp.totalMeta(m, datos.metas_aportes);
+            });
           },
-          textoBorrar: "🗑 Borrar esta meta", confirmar: "¿Borrar la meta «" + m.nombre + "»?", avisoBorrado: "Meta borrada"
+          borrar: function () { return Promise.resolve().then(borrarMeta); },
+          textoBorrar: "🗑 Borrar esta meta", confirmar: confirmarMeta, avisoBorrado: "Meta borrada"
         });
       });
-      abono.append(inp, ok, edit, del);
+      if (compartida) {
+        etiquetaAbono = el("label", "nota", "Valor a abonar");
+        inp.id = "comp-abono-" + m.id;
+        etiquetaAbono.htmlFor = inp.id;
+        abono.setAttribute("aria-label", "Abonar a " + m.nombre);
+      }
+      abono.append(inp, ok);
+      if (!enEspacioAjeno()) abono.append(edit, del);
       abono.addEventListener("submit", function (e) {
         e.preventDefault();
         var v = leerValor(inp.value);
         if (!(v > 0)) { inp.focus(); return; }
         ok.disabled = true;
-        fuente.actualizar("metas", m.id, { ahorrado: num(m.ahorrado) + v }).then(function (n) {
-          Object.assign(m, n); toast("Abonaste " + pesos.format(v) + " a " + m.nombre); pintar();
+        var vista = datos;
+        var guardar = compartida
+          ? fuente.crear("metas_aportes", { espacio_id: m.espacio_id, meta_id: m.id, monto: v, fecha: new Date().toISOString() })
+          : fuente.actualizar("metas", m.id, { ahorrado: num(m.ahorrado) + v });
+        guardar.then(function (n) {
+          if (datos !== vista) return;
+          if (compartida) {
+            datos.metas_aportes.push(n);
+            m.ahorrado = Esp.totalMeta(m, datos.metas_aportes);
+          } else Object.assign(m, n);
+          toast("Abonaste " + pesos.format(v) + " a " + m.nombre); pintar();
         }).catch(function (err) { mensaje("meta-mensaje", err.message, true); }).finally(function () { ok.disabled = false; });
       });
       del.addEventListener("click", function () {
-        if (!confirm("¿Borrar la meta «" + m.nombre + "»?")) return;
+        if (!confirm(confirmarMeta)) return;
         del.disabled = true;
-        var guardada;
-        try { guardada = aPapelera("metas", m); } catch (err) { del.disabled = false; return mensaje("meta-mensaje", err.message, true); }
-        fuente.borrar("metas", m.id).then(function () {
-          datos.metas = datos.metas.filter(function (x) { return x.id !== m.id; }); pintar();
+        Promise.resolve().then(borrarMeta).then(function (guardada) {
+          pintar();
           toast("Meta borrada", m.nombre, null, { texto: "↩ Deshacer", fn: deshacerBorrado(guardada) });
-        }).catch(function (err) { del.disabled = false; mensaje("meta-mensaje", err.message, true); });
+        }).catch(function (err) { mensaje("meta-mensaje", err.message, true); })
+          .finally(function () { del.disabled = false; });
       });
       li.append(cab, el("span", null, dinero(num(m.ahorrado)) + " de " + dinero(num(m.objetivo))), barra);
       li.append(pintarFotoDe(m, { tabla: "metas", titulo: "📷 Foto de tu meta", clave: "meta", nombre: function (z) { return z.nombre; }, repintar: function () { pintar(); } }));
@@ -1553,9 +1593,53 @@
           "📅 Quedan " + cuota.dias + " días. Para llegar ahorra " + dinero(cuota.porSemana) + " por semana o " + dinero(cuota.porMes) + " por mes.";
         li.append(el("span", "nota", txt));
       }
-      li.append(abono);
+      if (compartida) {
+        var aportes = Esp.aportesPorPersona(m, datos.metas_aportes, nombresDelEspacio(espacioActual()));
+        li.append(el("p", "nota", aportes.length ? "Aportes: " + aportes.map(function (a) {
+          return a.nombre + " " + dinero(a.total);
+        }).join(" · ") : "Todavía no hay aportes."));
+        li.append(etiquetaAbono);
+        li.append(abono);
+        var editables = datos.metas_aportes.filter(function (a) {
+          return a.meta_id === m.id && (!enEspacioAjeno() || a.anotado_por === fuente.id);
+        });
+        if (editables.length) li.append(listaAportesEditables(m, editables));
+      } else {
+        li.append(abono);
+      }
       ul.append(li);
     });
+  }
+
+  function listaAportesEditables(meta, aportes) {
+    var detalle = el("details"), lista = el("ul", "lista-simple");
+    detalle.append(el("summary", "nota", "Ver aportes que puedes borrar"), lista);
+    aportes.forEach(function (a) {
+      var fila = el("li", "esp-fila");
+      var texto = dinero(num(a.monto)) + (a.fecha ? " · " + fechaCorta.format(new Date(a.fecha)) : "");
+      var borrar = el("button", "peligro", "Borrar aporte");
+      borrar.type = "button";
+      borrar.setAttribute("aria-label", "Borrar aporte de " + texto + " a " + meta.nombre);
+      borrar.addEventListener("click", function () {
+        if (!confirm("¿Borrar este aporte a «" + meta.nombre + "»?")) return;
+        var origen = fuente, vista = datos, entrada;
+        try { entrada = aPapelera("metas_aportes", a); } catch (err) { return mensaje("meta-mensaje", err.message, true); }
+        borrar.disabled = true;
+        origen.borrar("metas_aportes", a.id).then(function () {
+          if (origen !== fuente || vista !== datos) return;
+          datos.metas_aportes = datos.metas_aportes.filter(function (x) { return x.id !== a.id; });
+          meta.ahorrado = Esp.totalMeta(meta, datos.metas_aportes);
+          pintar();
+          toast("Aporte borrado", meta.nombre, null, { texto: "↩ Deshacer", fn: deshacerBorrado(entrada) });
+        }).catch(function (err) {
+          quitarDePapelera(entrada.id, origen);
+          mensaje("meta-mensaje", err.message, true);
+        }).finally(function () { borrar.disabled = false; });
+      });
+      fila.append(el("span", "esp-texto", texto), borrar);
+      lista.append(fila);
+    });
+    return detalle;
   }
 
   function calcularFechaMeta(objetivo, aporte) {
@@ -1577,6 +1661,7 @@
 
   $("form-meta").addEventListener("submit", function (e) {
     e.preventDefault();
+    if (enEspacioAjeno()) return toast(avisoSoloDuena);
     var nombre = $("meta-nombre").value.trim(), objetivo = leerValor($("meta-objetivo").value);
     if (!nombre) return mensaje("meta-mensaje", "Escribe para qué ahorras.", true);
     if (!(objetivo > 0)) return mensaje("meta-mensaje", "No entendí el valor. Escribe por ejemplo 2 millones.", true);
@@ -1681,6 +1766,7 @@
       });
       var comparar = botonHabito("Comparar precios", function () { llenarComparacion(d.nombre, d.precio); });
       comparar.setAttribute("aria-label", "Comparar precios · " + d.nombre);
+      meta.hidden = compartido(espacioActual());
       [meta, comprada, borrar].forEach(function (boton) {
         boton.disabled = estadoDeseoAMeta.get(d.id) === "creando" ||
           (boton === meta && (ocultos || estadoDeseoAMeta.has(d.id)));
@@ -1763,6 +1849,7 @@
   // Pantalla de límite.
   var limiteActual = null, limiteCategoria = null;
   function abrirLimite(l) {
+    if (enEspacioAjeno()) return toast(avisoSoloDuena);
     limiteActual = l || null;
     limiteCategoria = l ? l.categoria_id : null;
     $("lim-titulo").textContent = l ? "Editar límite" : "Nuevo límite";
@@ -1794,6 +1881,7 @@
   document.querySelectorAll("[data-nuevo-limite]").forEach(function (b) { b.addEventListener("click", function () { abrirLimite(null); }); });
   $("form-limite").addEventListener("submit", function (e) {
     e.preventDefault();
+    if (enEspacioAjeno()) return toast(avisoSoloDuena);
     var monto = leerValor($("lim-monto").value);
     if (!(monto > 0)) return mensaje("lim-mensaje", "Escribe el límite, por ejemplo 400 mil.", true);
     var fila = { monto: monto, categoria_id: limiteCategoria, ciclo: $("lim-ciclo").value, recurrente: $("lim-recurrente").checked };
@@ -2926,6 +3014,7 @@
   function claveAlcancia() { return "nova-alcancia:" + ((fuente && fuente.email) || "demo"); }
   function sumarAlcancia(monto) { if (!leerLocal("nova-redondeo", false)) return 0; var r = NovaConsejos.redondeo(monto); if (r > 0) guardarLocal(claveAlcancia(), leerLocal(claveAlcancia(), 0) + r); return r; }
   function wAlcancia(art) {
+    if (compartido(espacioActual())) return;
     titulo(art, "Alcancía de redondeo");
     var total = leerLocal(claveAlcancia(), 0);
     if (!leerLocal("nova-redondeo", false) && !total) return art.append(el("p", "nota", "Actívala en Configuración → «Tu plata»: cada gasto se redondea a mil y lo que sobra se aparta aquí."));
@@ -3004,7 +3093,7 @@
     function pintarSG() { txt.textContent = ocultos ? "••••" : "Tienes " + dinero(pendientes * est.valor) + " por apartar (" + pendientes + (pendientes === 1 ? " día" : " días") + ")."; }
     inp.addEventListener("change", function () { var v = leerValor(inp.value); if (v > 0) { est.valor = v; guardarLocal(claveSinGasto(), est); pintarSG(); } });
     pintarSG();
-    if (pendientes > 0 && datos.metas.length) {
+    if (!compartido(espacioActual()) && pendientes > 0 && datos.metas.length) {
       var sel = el("select"); datos.metas.forEach(function (m) { var o = el("option", null, m.nombre); o.value = m.id; sel.append(o); });
       sel.setAttribute("aria-label", "Días sin gastar: meta de ahorro");
       var b = el("button", "mini", "Pasar a la meta"); b.type = "button";
@@ -3068,7 +3157,7 @@
   function pintarApartar() {
     var cfg = leerLocal("nova-apartar", { on: false, pct: 10, metaId: null }), sel = $("apartar-meta");
     sel.replaceChildren();
-    datos.metas.forEach(function (m) { var o = el("option", null, m.nombre); o.value = m.id; sel.append(o); });
+    datos.metas.filter(function (m) { return m.espacio_id == null; }).forEach(function (m) { var o = el("option", null, m.nombre); o.value = m.id; sel.append(o); });
     if (cfg.metaId != null) sel.value = String(cfg.metaId);
     $("apartar-activo").checked = !!cfg.on; $("apartar-pct").value = cfg.pct || 10;
   }
@@ -3077,7 +3166,7 @@
   function proponerApartar(ingreso) {
     var cfg = leerLocal("nova-apartar", null);
     if (!cfg || !cfg.on || !cfg.metaId) return false;
-    var m = datos.metas.find(function (x) { return String(x.id) === String(cfg.metaId); }); if (!m) return false;
+    var m = datos.metas.find(function (x) { return x.espacio_id == null && String(x.id) === String(cfg.metaId); }); if (!m) return false;
     var monto = Math.round(num(ingreso.monto) * cfg.pct / 100); if (!(monto > 0)) return false;
     setTimeout(function () {
       toast("¿Apartar el " + cfg.pct + " %?", m.nombre, pesos.format(monto), { texto: "Apartar", fn: function () {
@@ -3103,7 +3192,7 @@
     fila("💡", "Lo que más te ayuda", s.consejo);
     art.append(ul);
     var gm = NovaConsejos.gastoMensualPromedio(datos.movimientos);
-    if (gm > 0 && !datos.metas.some(function (x) { return x.nombre === "Fondo de emergencia"; })) {
+    if (!compartido(espacioActual()) && gm > 0 && !datos.metas.some(function (x) { return x.nombre === "Fondo de emergencia"; })) {
       var bf = el("button", "mini", "🛟 Crear mi meta de fondo de emergencia (" + dinero(gm * 3) + ")"); bf.type = "button";
       bf.addEventListener("click", function () {
         bf.disabled = true;
@@ -3935,7 +4024,7 @@
 
   $("btn-categorizar-lote").addEventListener("click", function () {
     if (ocultos || !fuente) return;
-    var movimientos = datos.movimientos.filter(sinCategoriaParaLote);
+    var movimientos = datos.movimientos.filter(function (m) { return puedeCambiarMovimiento(m) && sinCategoriaParaLote(m); });
     if (!movimientos.length) return;
     loteCategorias = NovaRespuestas.prepararLoteCategorias(movimientos, datos.movimientos, datos.categorias);
     Object.assign(loteCategorias, { fuente: fuente, espacio: espacioId, sugerencias: [], aceptadas: new Set() });
@@ -4021,7 +4110,7 @@
   }
 
   function pintarBuscar() {
-    $("btn-categorizar-lote").hidden = !datos.movimientos.some(sinCategoriaParaLote);
+    $("btn-categorizar-lote").hidden = !datos.movimientos.some(function (m) { return puedeCambiarMovimiento(m) && sinCategoriaParaLote(m); });
     $("btn-categorizar-lote").disabled = ocultos;
     document.querySelectorAll("#buscar-tipo button").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.tipo === filtros.tipo)); });
     var selCat = $("filtro-categoria");
@@ -4138,6 +4227,7 @@
   }
   $("form-presupuesto").addEventListener("submit", function (e) {
     e.preventDefault();
+    if (enEspacioAjeno()) return toast(avisoSoloDuena);
     var txt = $("presupuesto-monto").value.trim();
     var monto = txt ? leerValor(txt) : null;
     if (txt && !(monto > 0)) return mensaje("presupuesto-mensaje", "No entendí el valor. Escribe por ejemplo 1 millón.", true);
@@ -4415,7 +4505,7 @@
     var guardadas = leerLocal("nova-etiquetas", []).filter(function (x) { return x !== vieja; });
     if (nueva && guardadas.indexOf(nueva) < 0) guardadas.push(nueva);
     guardarLocal("nova-etiquetas", guardadas);
-    var afectados = datos.movimientos.filter(function (m) { return (m.etiquetas || []).indexOf(vieja) >= 0; });
+    var afectados = datos.movimientos.filter(function (m) { return puedeCambiarMovimiento(m) && (m.etiquetas || []).indexOf(vieja) >= 0; });
     Promise.all(afectados.map(function (m) {
       var et = m.etiquetas.filter(function (x) { return x !== vieja; });
       if (nueva && et.indexOf(nueva) < 0) et.push(nueva);
@@ -4439,7 +4529,7 @@
   function pintarProgramadas() {
     var ul = $("lista-programadas");
     ul.replaceChildren();
-    if (!datos.programados.length) ul.append(el("li", "vacio", "Sin movimientos programados. Crea uno o marca «Hacer recurrente» al registrar un gasto."));
+    if (!datos.programados.length) ul.append(el("li", "vacio", enEspacioAjeno() ? "Sin movimientos programados." : "Sin movimientos programados. Crea uno o marca «Hacer recurrente» al registrar un gasto."));
     datos.programados.forEach(function (p) {
       var c = categoria(p.categoria_id);
       var li = el("li", "fila-categoria" + (p.activo ? "" : " pausado"));
@@ -4447,6 +4537,7 @@
       txt.append(el("strong", null, p.descripcion),
         el("small", null, (A.FRECUENCIAS[p.frecuencia] || p.frecuencia) + " · " + (p.activo ? "próxima: " + fechaCorta.format(new Date(p.proxima + "T12:00:00")) : "en pausa")));
       var valor = el("strong", p.tipo === "ingreso" ? "positivo" : null, dineroSigno(num(p.monto), p.tipo));
+      if (enEspacioAjeno()) { li.append(txt, valor); ul.append(li); return; }
       var interruptor = el("input", "interruptor"); interruptor.type = "checkbox"; interruptor.checked = !!p.activo;
       interruptor.setAttribute("aria-label", (p.activo ? "Pausar " : "Activar ") + p.descripcion);
       interruptor.addEventListener("change", function () {
@@ -4479,6 +4570,7 @@
 
   // Registra los movimientos programados que ya tocaba (al entrar a la app).
   function procesarProgramados() {
+    if (enEspacioAjeno()) return Promise.resolve();
     var trabajos = datos.programados.map(function (p) {
       var pend = A.fechasPendientes(p, new Date());
       if (!pend.fechas.length) return Promise.resolve(0);
@@ -4529,9 +4621,12 @@
       var li = el("li", "cuenta");
       var izq = el("div", "mov-texto");
       izq.append(el("strong", null, c.nombre), el("small", null, { debito: "Débito", ahorro: "Ahorros", efectivo: "Efectivo", credito: "Crédito" }[c.tipo] || c.tipo));
-      li.append(izq, el("strong", null, dinero(saldoCuenta(c))), el("span", "flecha", "›"));
+      li.append(izq, el("strong", null, dinero(saldoCuenta(c))));
+      if (enEspacioAjeno()) { ul.append(li); return; }
+      li.append(el("span", "flecha", "›"));
       li.tabIndex = 0; li.setAttribute("role", "button"); li.setAttribute("aria-label", "Editar la cuenta " + c.nombre);
       function editarCuenta() {
+        if (enEspacioAjeno()) return toast(avisoSoloDuena);
         var usos = datos.movimientos.filter(function (m) { return m.cuenta_id === c.id; }).length, puedeBorrar = datos.cuentas.length > 1 && usos === 0;
         var campos = [
           { clave: "nombre", etiqueta: "Nombre de la cuenta", tipo: "texto", valor: c.nombre, requerido: true, max: 40 },
@@ -4578,6 +4673,7 @@
   }
   $("form-cuenta").addEventListener("submit", function (e) {
     e.preventDefault();
+    if (enEspacioAjeno()) return toast(avisoSoloDuena);
     var nombre = $("cuenta-nombre").value.trim();
     var saldoTxt = $("cuenta-saldo").value.trim();
     var saldo = saldoTxt ? leerValor(saldoTxt) : 0;
@@ -5262,6 +5358,7 @@
       return p.then(function () {
         var m = lista.movimientos.find(function (x) { return x.id === id; });
         if (!m || borradosEnCurso.has(m)) return;
+        if (!puedeCambiarMovimiento(m)) throw new Error(avisoSoloAutor);
         var entrada = aPapelera("movimientos", m);
         borradosEnCurso.add(m);
         return origen.borrar("movimientos", id).then(function () {
@@ -5278,6 +5375,7 @@
   }
 
   function confirmarBorradoMovimiento(m, capa, boton) {
+    if (m && !puedeCambiarMovimiento(m)) return toast(avisoSoloAutor);
     if (!m || borradosEnCurso.has(m) || !confirm("¿Borrar «" + m.descripcion + "»?")) return;
     var origen = fuente;
     boton.disabled = true;
@@ -5940,6 +6038,7 @@
   function ir(vista) {
     if (document.documentElement.classList.contains("sencillo") && PESTANAS_OCULTAS_SENCILLO.indexOf(vista) >= 0) vista = "inicio";
     if (vista === "ajustes-invitar" && (!fuente || fuente.demo)) vista = "ajustes";
+    if (fuente && enEspacioAjeno() && (vista === "ajustes-presupuesto" || vista === "ajustes-categorias")) vista = "ajustes";
     document.querySelectorAll(".vista").forEach(function (v) { v.hidden = v.dataset.vista !== vista; });
     $("pantalla-app").classList.toggle("en-inicio", vista === "inicio");
     var tituloCabecera = $("cabecera-titulo");
@@ -6069,6 +6168,8 @@
   var reg = null;
   function abrirRegistro(o) {
     o = o || {};
+    if (o.movimiento && !puedeCambiarMovimiento(o.movimiento)) return toast(avisoSoloAutor);
+    if (o.recurrente && enEspacioAjeno()) return toast(avisoSoloDuena);
     cerrarQrFactura();
     var m = o.movimiento || o.repetir;
     var categoriaId = m ? m.categoria_id : o.categoriaId;
@@ -6107,7 +6208,7 @@
     $("reg-bloque-estado").hidden = !((editado || o.duplicar) && m.estado === "pendiente");
     $("reg-bloque-nota").hidden = !((editado || o.duplicar) && m.nota);
     $("reg-bloque-recurrente").hidden = !o.recurrente;
-    $("reg-btn-recurrente").hidden = !!editado;
+    $("reg-btn-recurrente").hidden = !!editado || enEspacioAjeno();
     $("reg-otro-fila").hidden = !!editado;
     reg.tanda = o.tanda || 0;
     $("reg-otro").checked = !!o.tandaActiva;
@@ -6117,7 +6218,7 @@
     var sel = $("reg-cuenta");
     sel.replaceChildren();
     datos.cuentas.forEach(function (c) { var op = el("option", null, c.nombre); op.value = c.id; op.selected = m ? c.id === m.cuenta_id : false; sel.append(op); });
-    sel.hidden = $("reg-cuenta-etiqueta").hidden = datos.cuentas.length < 2;
+    sel.hidden = $("reg-cuenta-etiqueta").hidden = datos.cuentas.length < 2 || (enEspacioAjeno() && !editado);
     mensaje("reg-mensaje", "");
     $("teclado").hidden = false;
     pintarRegistro();
@@ -6454,7 +6555,7 @@
     $("reg-dividir").setAttribute("aria-expanded", String(activo));
     $("reg-partes").hidden = !activo;
     $("reg-categoria").hidden = $("reg-categoria-etiqueta").hidden = activo;
-    $("reg-btn-recurrente").hidden = !!reg.editar || activo;
+    $("reg-btn-recurrente").hidden = !!reg.editar || activo || enEspacioAjeno();
     $("reg-otro-fila").hidden = !!reg.editar || activo;
     if (activo) {
       $("reg-bloque-viajes").hidden = true;
@@ -6672,6 +6773,9 @@
   function categoriaPorNombre(nombre, tipo, icono) {
     var c = datos.categorias.find(function (x) { return x.nombre === nombre && x.tipo === tipo; });
     if (c) return Promise.resolve(c);
+    if (enEspacioAjeno()) return Promise.resolve(datos.categorias.find(function (x) {
+      return x.tipo === tipo && /^otros/i.test(x.nombre);
+    }) || { id: null, nombre: tipo === "ingreso" ? "Ingreso" : "Gasto" });
     return fuente.crear("categorias", { nombre: nombre, tipo: tipo, icono: icono || "otro", grupo: A.grupoDe({ nombre: nombre, tipo: tipo }) })
       .then(function (n) { datos.categorias.push(n); return n; });
   }
@@ -6687,7 +6791,7 @@
     if (!(monto > 0)) return mensaje("reg-mensaje", "El valor en " + monedaBase() + " quedó en cero. Revisa la tasa.", true);
     var fechaTxt = $("reg-fecha").value;
     if (!fechaTxt) return mensaje("reg-mensaje", "Elige la fecha.", true);
-    var recurrente = !reg.editar && !$("reg-bloque-recurrente").hidden;
+    var recurrente = !enEspacioAjeno() && !reg.editar && !$("reg-bloque-recurrente").hidden;
     var partes = reg.dividido && puedeDividir() ? leerPartes() : null;
     if (partes) {
       if (partes.some(function (p) { return !p.categoria || p.categoria.tipo !== "gasto" || !(p.valor > 0); })) {
@@ -7127,6 +7231,12 @@
   var avisoSoloAutor = "Solo quien lo anotó (o quien creó el espacio) puede cambiarlo.";
   function puedeCambiarMovimiento(m) { return !enEspacioAjeno() || m.anotado_por === fuente.id; }
 
+  function filasEnEspacio(tabla, id) {
+    var filas = (todosLosDatos()[tabla] || []).filter(function (f) { return f.espacio_id === id; });
+    if (id !== espacioId) return filas;
+    if (tabla === "metas" && !compartido(espacioActual())) return filas;
+    return (datos[tabla] || []).filter(function (f) { return f.espacio_id === id; });
+  }
   function filasDeTodosLosEspacios(tabla) {
     return todosLosDatos()[tabla].filter(function (f) {
       return (f.espacio_id == null ? null : f.espacio_id) !== espacioId;
@@ -7155,27 +7265,39 @@
       con.textContent = "👥 Con " + Array.from(participantes).map(function (id) { return nombres[id]; }).filter(Boolean).join(", ");
     }
   }
-  function recargarEspacio() {
-    var origen = fuente, id = espacioId;
-    return origen.cargar().then(function (d) {
-      if (fuente !== origen || (espacioId !== id && espacioId != null)) return;
-      datos = Object.assign(datosVacios(), d);
-      ordenarMovimientos();
-      monedaVista = monedaBase();
-      if (espacioId !== id) reiniciarChat();
-      pintar();
+  var recargaEspacios = Promise.resolve();
+  function recargarEspacio(destino) {
+    var origen = fuente, cambiar = arguments.length > 0;
+    var trabajo = recargaEspacios.then(function () {
+      if (fuente !== origen) return false;
+      var id = cambiar ? destino : espacioId;
+      return origen.cargar(id).then(function (d) {
+        if (fuente !== origen) return false;
+        var anterior = espacioId;
+        espacioId = id != null && (d.espacios || []).some(function (e) { return e.id === id; }) ? id : null;
+        if (anterior !== espacioId) {
+          guardarLocal(claveEspacio(), espacioId);
+          desfaseInicio = 0; desfaseAnalisis = 0;
+          reiniciarChat();
+        }
+        datos = Object.assign(datosVacios(), d);
+        ordenarMovimientos();
+        monedaVista = monedaBase();
+        if (enEspacioAjeno() && (enVista === "ajustes-presupuesto" || enVista === "ajustes-categorias")) ir("ajustes");
+        pintar();
+        return id === espacioId;
+      });
     });
+    recargaEspacios = trabajo.catch(function () { /* una recarga fallida no impide la siguiente */ });
+    return trabajo;
   }
-  // Al cambiar de espacio se reinician los períodos y el chat.
   function cambiarEspacio(id, aviso) {
-    espacioId = id == null ? null : id;
-    guardarLocal(claveEspacio(), espacioId);
-    desfaseInicio = 0; desfaseAnalisis = 0; reiniciarChat();
     $("cargando").hidden = false;
-    return recargarEspacio().then(function () {
-      if (aviso !== false) toast(iconoDe(espacioId).emoji + " " + nombreDe(espacioId), "Ahora ves lo de este espacio");
-    }).catch(function () { toast("No se pudo cambiar de espacio", "Intenta de nuevo."); })
-      .then(function () { $("cargando").hidden = true; });
+    return recargarEspacio(id == null ? null : id).then(function (cambio) {
+      if (cambio && aviso !== false) toast(iconoDe(espacioId).emoji + " " + nombreDe(espacioId), "Ahora ves lo de este espacio");
+      return cambio;
+    }).catch(function () { toast("No se pudo cambiar de espacio", "Intenta de nuevo."); return false; })
+      .finally(function () { $("cargando").hidden = true; });
   }
   function abrirEspacios() {
     abrirCapa("hoja-espacios");
@@ -7218,7 +7340,10 @@
   $("btn-espacio").addEventListener("click", abrirEspacios);
   // La hoja de espacios se cierra antes de abrir otra pantalla encima (si no, queda tapándola).
   function desdeHoja(fn) { return function () { var a = arguments; cerrarCapa(); setTimeout(function () { fn.apply(null, a); }, 80); }; }
-  $("btn-espacio-nuevo").addEventListener("click", desdeHoja(function () { abrirFormEspacio(null); }));
+  $("btn-espacio-nuevo").addEventListener("click", desdeHoja(function () {
+    if (!enEspacioAjeno()) return abrirFormEspacio(null);
+    cambiarEspacio(null, false).then(function (cambio) { if (cambio) abrirFormEspacio(null); });
+  }));
   $("btn-espacio-pasar").addEventListener("click", desdeHoja(function () { abrirPasar(); }));
 
   // Crear o editar un espacio
@@ -7292,7 +7417,7 @@
     var e = formEsp.editar;
     if (!e || !Esp.esDueno(e, fuente.id)) return;
     if (miembrosDelEspacio(e).length) return mensaje("espacio-mensaje", "Primero quita a las personas de este espacio.", true);
-    var todo = todosLosDatos(), de = function (t) { return (todo[t] || []).filter(function (x) { return x.espacio_id === e.id; }); };
+    var de = function (t) { return filasEnEspacio(t, e.id); };
     var movs = de("movimientos").length, otros = de("limites").length + de("programados").length + de("frecuentes").length + de("metas").length;
     var cuentas = de("cuentas"), conSaldo = cuentas.some(function (c) { return num(c.saldo_inicial) !== 0; });
     if (movs || otros || conSaldo) {
@@ -7306,6 +7431,22 @@
       .then(function () { toast("Espacio borrado", e.nombre); })
       .catch(function (err) { mensaje("espacio-mensaje", "No se pudo borrar: " + err.message, true); });
   });
+
+  function pintarPermisosEspacio() {
+    var ajeno = enEspacioAjeno();
+    document.querySelectorAll("[data-nuevo-limite], [data-ir='ajustes-presupuesto'], [data-ir='ajustes-categorias']").forEach(function (b) {
+      b.disabled = ajeno;
+      if (ajeno) b.title = avisoSoloDuena; else b.removeAttribute("title");
+    });
+    ["form-meta", "form-cuenta", "form-presupuesto", "btn-cuadrar", "btn-nueva-programada"].forEach(function (id) {
+      $(id).hidden = ajeno;
+    });
+    $("previa-frecuente").closest("label").hidden = ajeno;
+    $("previa-frecuente").disabled = ajeno;
+    $("saldo-cuentas").disabled = ajeno;
+    $("saldo-cuentas").setAttribute("aria-label", ajeno ? "Saldo en cuentas" : "Cuadrar el saldo de tus cuentas");
+    $("comp-permisos").hidden = !ajeno;
+  }
 
   function pintarCompartir() {
     var e = formEsp.editar, lista = $("comp-personas"), propio = Esp.esDueno(e, fuente.id);
@@ -7364,13 +7505,12 @@
     var formulario = formEsp, e = formulario.editar, origen = fuente;
     if (!e || !origen.invitar || !Esp.esDueno(e, origen.id)) return;
     if (!enLinea()) return mensaje("comp-mensaje", "Sin internet: para esto necesitas conexión.", true);
-    var todo = todosLosDatos();
     var ocupado = ["movimientos", "metas", "limites", "programados", "frecuentes", "cuentas"].some(function (tabla) {
-      return (todo[tabla] || []).some(function (f) {
-        return f.espacio_id === e.id && (tabla !== "cuentas" || num(f.saldo_inicial) !== 0);
+      return filasEnEspacio(tabla, e.id).some(function (f) {
+        return tabla !== "cuentas" || num(f.saldo_inicial) !== 0;
       });
     });
-    if (!miembrosDelEspacio(e).length && (ocupado || num(e.presupuesto_monto) > 0)) {
+    if (!miembrosDelEspacio(e).length && (ocupado || num(e.id === espacioId ? datos.perfil.presupuesto_monto : e.presupuesto_monto) > 0)) {
       return mensaje("comp-mensaje", "Para empezar a compartir, crea un espacio vacío e invita desde ahí.", true);
     }
     var btn = $("comp-invitar"), correo = $("comp-correo").value.trim(), quien = nombreParaCompartir();
@@ -7419,6 +7559,7 @@
           if (fuente !== origen) return;
           if (acepta) return cambiarEspacio(m.espacio_id, false).then(function () {
             if (espacioId === m.espacio_id) toast("Invitación aceptada", nombreDe(espacioId));
+            else toast("Invitación aceptada", "Vuelve a abrir Tus espacios para entrar.");
           });
           return recargarEspacio();
         }).catch(function (err) { estado.textContent = err.message; })
@@ -7547,6 +7688,7 @@
   // esa diferencia como un gasto o ingreso ("lo que se me olvidó anotar") o solo corregir el saldo de la cuenta.
   var cuadre = { diferencia: 0 };
   function abrirCuadrar(cuentaId) {
+    if (enEspacioAjeno()) return toast(avisoSoloDuena);
     var sel = $("cuadrar-cuenta");
     sel.replaceChildren();
     datos.cuentas.forEach(function (c) { var o = el("option", null, c.nombre); o.value = c.id; o.selected = c.id === cuentaId; sel.append(o); });
@@ -10291,6 +10433,10 @@
       fuente.fotos.url(m.foto_ruta).then(function (u) { if (vivo) img.src = u; })
         .catch(function () { pintarMensaje(aviso, "No se pudo mostrar la foto (¿sin internet?).", true); });
     }
+    if ((opc.tabla === "metas" && enEspacioAjeno()) || (opc.tabla === "movimientos" && !puedeCambiarMovimiento(m))) {
+      caja.append(aviso);
+      return caja;
+    }
     var archivo = el("input"); archivo.type = "file"; archivo.accept = "image/*"; archivo.hidden = true;
     archivo.setAttribute("aria-label", "Seleccionar imagen: " + opc.titulo);
     var agregar = el("button", "mini", m.foto_ruta ? "🔄 Cambiar foto" : "📷 Agregar foto"); agregar.type = "button";
@@ -10363,6 +10509,9 @@
     var m = datos.movimientos.find(function (x) { return x.id === detalleId; });
     var cont = $("det-contenido");
     if (!m) return;
+    var editable = puedeCambiarMovimiento(m);
+    $("det-editar").hidden = !editable;
+    $("det-borrar").hidden = !editable;
     cont.replaceChildren();
     var c = categoria(m.categoria_id) || { nombre: "Sin categoría", icono: "otro" };
     var cuenta = datos.cuentas.find(function (x) { return x.id === m.cuenta_id; });
@@ -10400,6 +10549,7 @@
     var acciones = el("div", "det-acciones");
     acciones.append(repetir, duplicar);
     cont.append(acciones);
+    if (!editable) cont.append(el("p", "nota", avisoSoloAutor));
 
     // Etiquetas: se quitan con la x y se agregan escribiéndolas o tocando una sugerencia
     var tagCaja = el("article", "tarjeta det-etiquetas"), actuales = m.etiquetas || [];
@@ -10409,7 +10559,8 @@
     actuales.forEach(function (t) {
       var chip = el("span", "etiqueta-chip activa", "#" + t), x = el("button", null, "✕"); x.type = "button"; x.setAttribute("aria-label", "Quitar #" + t);
       x.addEventListener("click", function () { guardarEtiquetas(actuales.filter(function (y) { return y !== t; })); });
-      chip.append(x); tagCaja.append(chip);
+      if (editable) chip.append(x);
+      tagCaja.append(chip);
     });
     var entrada = el("input"); entrada.placeholder = "+ #etiqueta"; entrada.maxLength = 30; entrada.setAttribute("aria-label", "Agregar etiqueta");
     function agregar() {
@@ -10418,15 +10569,15 @@
     }
     entrada.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " " || e.key === ",") { e.preventDefault(); agregar(); } });
     entrada.addEventListener("blur", agregar);
-    tagCaja.append(entrada);
+    if (editable) tagCaja.append(entrada);
     var usos = {};
     datos.movimientos.forEach(function (x) { (x.etiquetas || []).forEach(function (t) { usos[t] = (usos[t] || 0) + 1; }); });
-    Object.keys(usos).filter(function (t) { return actuales.indexOf(t) < 0; }).sort(function (a, b) { return usos[b] - usos[a]; }).slice(0, 5).forEach(function (t) {
+    Object.keys(usos).filter(function (t) { return editable && actuales.indexOf(t) < 0; }).sort(function (a, b) { return usos[b] - usos[a]; }).slice(0, 5).forEach(function (t) {
       var b = el("button", "etiqueta-chip", "+ #" + t); b.type = "button";
       b.addEventListener("click", function () { guardarEtiquetas(actuales.concat([t])); });
       tagCaja.append(b);
     });
-    if (m.tipo === "gasto" && !m.transferencia) {
+    if (editable && m.tipo === "gasto" && !m.transferencia) {
       var ded = el("div", "formulario"), selector = el("select"), label = el("label", null, "Deducible");
       selector.id = "det-deducible";
       label.htmlFor = selector.id;
@@ -10650,7 +10801,7 @@
       contexto.presupuesto = { ciclo: ciclo, limite: num(p.presupuesto_monto), gastado: gastadoEn(rango),
                                desde: A.claveDia(rango.desde), hasta: A.claveDia(new Date(rango.hasta.getTime() - 1)) };
     }
-    if (conductor()) {
+    if (conductor() && !compartido(espacioActual())) {
       var nombreDe = function (f) { return { nombre: nombreCategoria(f.id), total: f.total }; };
       contexto.trabajo = { vehiculo: p.vehiculo || null, meta_diaria: p.meta_diaria ? num(p.meta_diaria) : null };
       ["hoy", "semana", "mes"].forEach(function (cual) {
@@ -10661,7 +10812,7 @@
       contexto.trabajo.vencimientos = datos.documentos.map(function (d) { var e = A.estadoDocumento(d); return { nombre: d.nombre, vence: String(d.vence).slice(0, 10), dias: e.dias, costo: d.costo ? num(d.costo) : null }; });
     }
     var rd = resumenDeDeudas();
-    if (rd.lista.length) {
+    if (rd.lista.length && !compartido(espacioActual())) {
       contexto.deudas = { yo_debo_total: rd.debo, me_deben_total: rd.meDeben, pendientes: rd.lista.filter(function (x) { return x.falta > 0; }).slice(0, 15).map(function (x) {
         return { tipo: x.deuda.tipo === "debo" ? "yo debo" : "me deben", persona: x.deuda.persona, total: x.total, abonado: x.abonado, falta: x.falta, vence: x.deuda.vence ? String(x.deuda.vence).slice(0, 10) : null };
       }) };
@@ -10799,7 +10950,7 @@
     li.append(el("p", "nota alc-consejo", consejo));
     if (deInternet) li.append(el("small", "nota", "El precio lo buscó NOVA IA en internet: puede cambiar según la tienda y el día."));
     var acc = el("div", "tia-acciones");
-    if (a.veredicto !== "si") {
+    if (!compartido(espacioActual()) && a.veredicto !== "si") {
       var b = el("button", "tia-accion", "🎯 Crear meta: " + nombre); b.type = "button";
       b.addEventListener("click", function () {
         b.disabled = true;
@@ -11242,7 +11393,7 @@
       datos.movimientos.push(m);
       ordenarMovimientos();
       var aviso = "¡Guardado! " + m.descripcion + " " + pesos.format(num(m.monto));
-      if (!comoFrecuente) return aviso;
+      if (!comoFrecuente || enEspacioAjeno()) return aviso;
       return fuente.crear("frecuentes", { texto: textoOriginal.slice(0, 120) }).then(function (f) {
         datos.frecuentes.push(f);
         return aviso + " · también quedó en registros comunes";
@@ -12688,8 +12839,9 @@
     var f = Object.assign({}, e.fila); delete f.id; delete f.user_id; delete f.creado_en; delete f.anotado_por;
     var espacioOriginal = espacioPorId(f.espacio_id);
     if (f.espacio_id != null && !espacioOriginal) return Promise.reject(new Error("Ya no puedes abrir el espacio original."));
-    if (espacioOriginal && !Esp.esDueno(espacioOriginal, origen.id) && espacioId !== espacioOriginal.id) {
-      return Promise.reject(new Error("Abre el espacio original para recuperar este movimiento."));
+    if ((espacioOriginal && !Esp.esDueno(espacioOriginal, origen.id) && espacioId !== espacioOriginal.id) ||
+        (enEspacioAjeno() && ["movimientos", "metas_aportes"].includes(e.tabla) && f.espacio_id !== espacioId)) {
+      return Promise.reject(new Error("Abre el espacio original para recuperar lo que borraste."));
     }
     if (e.tabla === "movimientos") {
       var vigente = filasDeTodosLosEspacios("movimientos").find(function (m) { return m.id === e.fila.id; });
@@ -12698,6 +12850,16 @@
       if (f.categoria_id != null && !todosLosDatos().categorias.concat(datos.categorias).some(function (c) { return c.id === f.categoria_id; })) return Promise.reject(new Error("La categoría original ya no existe."));
       if (f.espacio_id === undefined) f.espacio_id = null;
     }
+    if (e.tabla === "metas") {
+      if (f.espacio_id != null) delete f.ahorrado;
+      else f.espacio_id = null;
+    }
+    if (e.tabla === "metas_aportes" && e.fila.anotado_por && e.fila.anotado_por !== origen.id) {
+      return Promise.reject(new Error("Solo quien hizo el aporte puede recuperarlo con su nombre."));
+    }
+    if (e.tabla === "metas_aportes" && !todosLosDatos().metas.concat(datos.metas).some(function (m) { return m.id === f.meta_id; })) {
+      return Promise.reject(new Error("La meta original ya no existe."));
+    }
     restauracionesEnCurso.add(e.id);
     return origen.crear(e.tabla, f).then(function (n) {
       var todo = origen.todo();
@@ -12705,8 +12867,10 @@
       quitarDePapelera(e.id, origen);
       if (origen === fuente) {
         if (e.tabla === "metas") {
-          datos.metas = Esp.filtrar(todo || datos, espacioId).metas;
-        } else if (e.tabla !== "movimientos" || (n.espacio_id == null ? null : n.espacio_id) === espacioId) {
+          if (compartido(espacioActual()) ? n.espacio_id === espacioId : n.espacio_id == null) {
+            datos.metas.push(n);
+          }
+        } else if (!["movimientos", "metas_aportes"].includes(e.tabla) || (n.espacio_id == null ? null : n.espacio_id) === espacioId) {
           datos[e.tabla].push(n);
           if (e.tabla === "movimientos") ordenarMovimientos();
         }
@@ -12728,9 +12892,11 @@
     if (!l.length) ul.append(el("li", "vacio", "La papelera está vacía."));
     l.forEach(function (e) {
       var li = el("li", "mov papelera-fila"), txt = el("div", "mov-texto");
-      var f = e.fila, titulo = e.tabla === "movimientos" ? f.descripcion : f.nombre;
-      var tipo = e.tabla === "movimientos" ? (f.tipo === "ingreso" ? "Ingreso" : "Gasto") : "Meta";
-      var valor = e.tabla === "movimientos" ? dineroEn(num(f.monto), monedaDe(f.espacio_id)) : dinero(num(f.objetivo));
+      var f = e.fila, aporte = e.tabla === "metas_aportes", movimiento = e.tabla === "movimientos";
+      var meta = aporte && todosLosDatos().metas.concat(datos.metas).find(function (m) { return m.id === f.meta_id; });
+      var titulo = movimiento ? f.descripcion : aporte ? (meta ? meta.nombre : "Aporte a una meta") : f.nombre;
+      var tipo = movimiento ? (f.tipo === "ingreso" ? "Ingreso" : "Gasto") : aporte ? "Aporte" : "Meta";
+      var valor = movimiento || aporte ? dineroEn(num(f.monto), monedaDe(f.espacio_id)) : dinero(num(f.objetivo));
       txt.append(el("strong", null, titulo), el("small", null, tipo + " · borrado el " + fechaCorta.format(new Date(e.borrado)) + (ocultos ? "" : " · " + valor)));
       var acciones = el("div", "mov-acciones");
       var rec = botonHabito("Restaurar", function () {
@@ -12743,7 +12909,8 @@
         if (f.foto_ruta && fuente.fotos) fuente.fotos.borrar(f.foto_ruta);
         pintarPapelera();
       });
-      acciones.append(rec, del);
+      if (!aporte || !f.anotado_por || f.anotado_por === fuente.id) acciones.append(rec);
+      acciones.append(del);
       li.append(txt, acciones); ul.append(li);
     });
   }
