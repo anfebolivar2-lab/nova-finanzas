@@ -121,6 +121,11 @@
     return Idioma && typeof texto === "string" ? Idioma.traducirTexto(texto) : texto;
   }
 
+  function formatearInterfaz(plantilla, valores) {
+    if (Idioma) return Idioma.t(plantilla, null, valores);
+    return plantilla.replace(/\{(\d+)\}/g, function (_, indice) { return valores[indice]; });
+  }
+
   // Marca texto dinámico de interfaz fuera de los avisos y mensajes comunes.
   function marcarInterfaz(nodo) {
     nodo.setAttribute("data-traducir", "");
@@ -2177,8 +2182,8 @@
     b.addEventListener("click", function () { desfaseAnalisis += Number(b.dataset.periodoAnalisis); pintarAnalisis(); });
   });
 
-  function botonHabito(texto, accion) {
-    var b = el("button", "mini", texto, true);
+  function botonHabito(texto, accion, interfaz) {
+    var b = el("button", "mini", texto, interfaz !== false);
     b.type = "button";
     b.addEventListener("click", accion);
     return b;
@@ -2190,7 +2195,7 @@
     if (!trm) return;
     var b = el("button", "trm-dia");
     b.type = "button";
-    b.append(el("strong", null, trm.texto), el("small", "nota", trm.fecha));
+    b.append(el("strong", null, trm.texto, true), el("small", "nota", trm.fecha));
     b.addEventListener("click", function () { ir("ajustes-tasas"); });
     art.append(b);
   }
@@ -2211,7 +2216,7 @@
     var botones = el("div", "frecuentes");
     sugerencias.forEach(function (m) {
       var texto = m.descripcion + (ocultos ? "" : " " + dinero(num(m.monto)));
-      botones.append(botonHabito(texto, function () { abrirRegistro({ repetir: m }); }));
+      botones.append(botonHabito(texto, function () { abrirRegistro({ repetir: m }); }, false));
     });
     art.append(botones);
   }
@@ -2221,7 +2226,7 @@
     titulo(art, "🔥 Tu racha");
     art.append(el("strong", null, r.actual + (r.actual === 1 ? " día seguido" : " días seguidos"), true),
       el("p", "nota", "Récord de " + r.record + (r.record === 1 ? " día" : " días"), true));
-    if (hito) art.append(el("p", "insignia-racha", hito.emoji + " " + hito.dias + " días · " + hito.mensaje));
+    if (hito) art.append(el("p", "insignia-racha", hito.emoji + " " + formatearInterfaz("{0} días · {1}", [hito.dias, traducirInterfaz(hito.mensaje)])));
   }
 
   function wPagosProximos(art) {
@@ -2298,7 +2303,7 @@
     var lista = el("ul", "lista-simple");
     propuestas.forEach(function (r) {
       var li = el("li", "habito-texto");
-      li.append(el("strong", null, nombreCategoriaVisible(r.categoriaId)), el("p", "nota", r.consejo),
+      li.append(el("strong", null, nombreCategoriaVisible(r.categoriaId)), el("p", "nota", r.consejo, true),
         el("p", "nota", "Si bajas el gasto un 10 %, ahorrarías " + dinero(r.ahorro) + " al mes.", true));
       lista.append(li);
     });
@@ -2323,12 +2328,12 @@
         " · " + dinero(r.saldoDisponible), true));
     r.metas.forEach(function (meta) {
       var nombre = "Meta de " + meta.meses + " meses";
-      art.append(el("strong", null, nombre + " · " + dinero(meta.monto)));
+      art.append(el("strong", null, nombre + " · " + dinero(meta.monto), true));
       if (!ocultos) {
         var barra = el("progress", "regla-barra");
         barra.max = 1;
         barra.value = meta.progreso;
-        barra.setAttribute("aria-label", nombre);
+        marcarAtributosInterfaz(barra).setAttribute("aria-label", nombre);
         art.append(barra);
       }
       art.append(el("p", "nota", meta.falta > 0 ? "Te faltan " + dinero(meta.falta) : "Meta alcanzada", true));
@@ -2495,7 +2500,7 @@
     };
     art.append(el("p", null, "Este mes: " + dinero(r.actual) + " al día", true));
     art.append(el("p", "nota", "Tres meses anteriores: " + dinero(r.anterior) + " al día", true));
-    art.append(el("p", "promedio-" + r.semaforo, estado[r.semaforo]));
+    art.append(el("p", "promedio-" + r.semaforo, estado[r.semaforo], true));
   }
 
   function wRegla503020(art, movs, ciclo, ref, rango) {
@@ -2614,9 +2619,9 @@
     var r = A.calorHoraDia(movs, rango.desde, rango.hasta);
     if (!r) return art.append(el("p", "nota", "Cuando anotes gastos en este periodo, aquí ves a qué hora y qué día gastas más.", true));
 
-    var dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+    var dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"].map(traducirInterfaz);
     var diasCortos = ["L", "M", "X", "J", "V", "S", "D"];
-    var franjas = ["12 a 4 a. m.", "4 a 8 a. m.", "8 a. m. a 12 p. m.", "12 a 4 p. m.", "4 a 8 p. m.", "8 p. m. a 12 a. m."];
+    var franjas = ["12 a 4 a. m.", "4 a 8 a. m.", "8 a. m. a 12 p. m.", "12 a 4 p. m.", "4 a 8 p. m.", "8 p. m. a 12 a. m."].map(traducirInterfaz);
     var pico = r.pico;
     art.append(el("p", "calc-res", "Gastas más los " + dias[pico.dia] + " de " + franjas[pico.franja] +
       (ocultos ? "" : " (" + dinero(pico.total) + ")") + ".", true));
@@ -2631,7 +2636,7 @@
       fila.forEach(function (dato, franja) {
         var celda = el("div", "calor-hora-celda");
         var pct = dato.total && r.max ? Math.round(15 + 85 * Math.sqrt(dato.total / r.max)) : 0;
-        var cantidad = dato.cantidad + (dato.cantidad === 1 ? " gasto" : " gastos");
+        var cantidad = formatearInterfaz(dato.cantidad === 1 ? "{0} gasto" : "{0} gastos", [dato.cantidad]);
         var etiqueta = dias[dia] + " " + franjas[franja] + ": " +
           (ocultos ? cantidad : dinero(dato.total) + " (" + cantidad + ")");
         celda.style.setProperty("--calor-hora-intensidad", pct + "%");
@@ -2659,7 +2664,7 @@
     grafico.style.gridTemplateColumns = "repeat(" + filas.length + ", minmax(0, 1fr))";
     grafico.setAttribute("aria-hidden", "true");
     var leyenda = el("div", "leyenda");
-    leyenda.append(el("span", "l-ingreso", primera), el("span", "l-gasto", segunda));
+    leyenda.append(el("span", "l-ingreso", primera, true), el("span", "l-gasto", segunda, true));
 
     var detalle = el("details"), lista = el("ul", "lista-simple");
     detalle.append(el("summary", null, "Ver detalle", true), lista);
@@ -2668,8 +2673,8 @@
       var a = el("span", "b-ingreso"), b = el("span", "b-gasto");
       a.style.height = (f.a / max) * 100 + "%";
       b.style.height = (f.b / max) * 100 + "%";
-      a.title = primera + " · " + f.nombre + " · " + dinero(f.a);
-      b.title = segunda + " · " + f.nombre + " · " + dinero(f.b);
+      marcarAtributosInterfaz(a).title = primera + " · " + f.nombre + " · " + dinero(f.a);
+      marcarAtributosInterfaz(b).title = segunda + " · " + f.nombre + " · " + dinero(f.b);
       barras.append(a, b);
       par.append(barras, el("small", null, f.etiqueta));
       grafico.append(par);
@@ -2680,8 +2685,8 @@
     art.append(grafico, leyenda, detalle);
     var total = filas.reduce(function (suma, f) { return [suma[0] + f.a, suma[1] + f.b]; }, [0, 0]);
     var orden = " · " + primera + " / " + segunda;
-    explicarGrafico(art, nombre, periodo, [["Total" + orden, total[0], total[1]]].concat(filas.map(function (f) {
-      return [f.nombre + orden, f.a, f.b];
+    explicarGrafico(art, nombre, periodo, [[traducirInterfaz("Total" + orden), total[0], total[1]]].concat(filas.map(function (f) {
+      return [traducirInterfaz(f.nombre + orden), f.a, f.b];
     })));
   }
 
@@ -2719,7 +2724,7 @@
         return A.nombrePeriodo("mensual", mes, traducirInterfaz) + " " + dinero(mes.total);
       }).join(", "));
       var grupo = el("div");
-      grupo.append(el("strong", null, nombre), el("p", "nota", cambio), svg);
+      grupo.append(el("strong", null, nombre), el("p", "nota", cambio, true), svg);
       explicarGrafico(grupo, "Tendencia de gastos en " + nombreCategoriaParaMostrar(nombreCategoria(f.id)), "Últimos 6 meses", f.meses.map(function (mes) {
         return [A.nombrePeriodo("mensual", mes, traducirInterfaz), mes.total];
       }));
@@ -2759,7 +2764,7 @@
       return { etiqueta: A.nombreCorto("semanal", semana, traducirInterfaz), nombre: A.nombrePeriodo("semanal", semana, traducirInterfaz),
         a: semana.ingresos, b: semana.gastos, neto: semana.neto };
     }), "Entró", "Salió", "Flujo de caja por semana", "Últimas 8 semanas");
-    art.append(el("p", "calc-res", "Neto de esta semana " + dinero(semanas[semanas.length - 1].neto)));
+    art.append(el("p", "calc-res", "Neto de esta semana " + dinero(semanas[semanas.length - 1].neto), true));
   }
 
   function wDiaMasCaro(art) {
@@ -2803,7 +2808,7 @@
     [["cuentas", "Efectivo y cuentas"], ["inversiones", "Inversiones"], ["bienes", "Bienes"]].forEach(function (par) {
       var pct = r.porcentajes[par[0]];
       var detalle = ocultos ? dinero(0) : dinero(valores[par[0]]) + " · " + pct.toLocaleString("es-CO", { maximumFractionDigits: 1 }) + " %";
-      art.append(el("p", "nota", par[1] + " · " + detalle));
+      art.append(el("p", "nota", par[1] + " · " + detalle, true));
       if (!ocultos) art.append(barraSimple(pct, false));
     });
     art.append(el("p", "calc-res", "Deudas " + dinero(r.deudas), true));
@@ -2945,7 +2950,7 @@
       var li = el("li", "consejo"), detalle = el("div");
       detalle.append(el("strong", null, g.descripcion || "Gasto", !g.descripcion),
         el("small", null, nombreCategoriaVisible(g.categoria_id) + " · " + fechaCorta.format(new Date(g.fecha))));
-      detalle.append(el("small", null, ocultos ? "••••" : dinero(g.monto) + " · " + numeroCO.format(g.porcentaje) + " % del gasto del mes"));
+      detalle.append(el("small", null, ocultos ? "••••" : dinero(g.monto) + " · " + numeroCO.format(g.porcentaje) + " % del gasto del mes", true));
       li.append(detalle);
       lista.append(li);
     });
@@ -2962,7 +2967,7 @@
       if (r.totalActual || r.totalAnterior) {
         var signo = r.diferencia > 0 ? "+" : r.diferencia < 0 ? "−" : "";
         art.append(el("p", "nota", "Diferencia: " + signo + dinero(Math.abs(r.diferencia)) +
-          (r.porcentaje == null ? "" : " (" + signo + numeroCO.format(Math.abs(r.porcentaje)) + " %)")));
+          (r.porcentaje == null ? "" : " (" + signo + numeroCO.format(Math.abs(r.porcentaje)) + " %)"), true));
       }
     }
     if (r.categoriaTop) art.append(el("p", "nota", "Donde más gastaste: " + nombreCategoriaVisible(r.categoriaTop.id), true));
@@ -2986,7 +2991,7 @@
     var resumen = "A día " + r.dia + " llevas " + dinero(r.totalActual) + "; normalmente a esta altura llevas " + dinero(r.totalEsperado) + ".";
     var comparacion = dif === 0 ? "Vas justo en lo normal." :
       "Vas " + dinero(Math.abs(dif)) + (dif > 0 ? " por encima" : " por debajo") + " de lo normal.";
-    art.append(el("p", "calc-res", ocultos ? "••••" : resumen + " " + comparacion));
+    art.append(el("p", "calc-res", ocultos ? "••••" : resumen + " " + comparacion, true));
 
     var ul = el("ul", "lista-simple");
     r.filas.slice(0, 6).forEach(function (f) {
@@ -3048,8 +3053,8 @@
         : r.meses <= 6 ? "Vas bien: estás dentro del colchón recomendado de 3 a 6 meses."
         : "¡Excelente! Tienes más de 6 meses de colchón.";
       art.append(
-        el("p", "nota", "Con tu saldo de " + dinero(r.ahorro) + " y un gasto promedio de " + dinero(r.gastoMensual) + " al mes, podrías vivir " + mesesTexto + " sin ingresos."),
-        el("p", "nota", nota)
+        el("p", "nota", "Con tu saldo de " + dinero(r.ahorro) + " y un gasto promedio de " + dinero(r.gastoMensual) + " al mes, podrías vivir " + mesesTexto + " sin ingresos.", true),
+        el("p", "nota", nota, true)
       );
     }
     if (r.mesesConDatos < 6) art.append(el("p", "nota", "Calculado con " + r.mesesConDatos + (r.mesesConDatos === 1 ? " mes" : " meses") + " de gastos.", true));
@@ -3072,12 +3077,13 @@
 
   function pintarAnioTexto(art, r, anio) {
     var ul = el("ul", "lista-simple");
-    function fila(i, t, x) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", i)); var d = el("div"); d.append(el("strong", null, t), el("small", null, ocultos ? "••••" : x)); li.append(d); ul.append(li); }
-    fila("🧾", "Movimientos anotados", r.movimientos + " en " + r.diasRegistrados + " días distintos");
+    function fila(i, t, x, interfaz) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", i)); var d = el("div"); d.append(el("strong", null, t, true), el("small", null, ocultos ? "••••" : x, interfaz)); li.append(d); ul.append(li); }
+    fila("🧾", "Movimientos anotados", r.movimientos + " en " + r.diasRegistrados + " días distintos", true);
     fila("💸", "Gastaste", dinero(r.gastos)); fila("💰", "Ingresaste", dinero(r.ingresos));
     if (r.top.length) fila("🥇", "Lo que más pesó", r.top.map(function (t) { return nombreCategoriaVisible(t.categoria_id) + " (" + dinero(t.total) + ")"; }).join(" · "));
     if (r.mejorMes) fila("🌟", "Tu mejor mes", r.mejorMes);
-    if (r.mayor) fila("🏆", "Tu mayor gasto", "«" + r.mayor.descripcion + "» por " + dinero(num(r.mayor.monto)));
+    if (r.mayor) fila("🏆", "Tu mayor gasto", formatearInterfaz("«{0}» por {1}",
+      [r.mayor.descripcion, dinero(num(r.mayor.monto))]));
     art.append(ul);
     var b = el("button", "mini", "📤 Compartir mi año", true); b.type = "button";
     b.addEventListener("click", function () { compartirTexto("Mi año en NOVA", "Mi año en NOVA " + anio + ": anoté " + r.movimientos + " movimientos, gasté " + dinero(r.gastos) + " e ingresé " + dinero(r.ingresos) + (r.mejorMes ? ". Mi mejor mes: " + r.mejorMes : "") + ". — NOVA · OPITA-DIGITAL"); });
@@ -3137,7 +3143,7 @@
     if (!pend.length) return art.append(el("p", "nota", "No tienes deudas pendientes. ¡Bien!", true));
     art.append(el("p", "nota", "Método bola de nieve: paga el mínimo en todas y todo lo que te sobre a la más pequeña. Al cerrarla, sigues con la siguiente y ganas ánimo.", true));
     var ul = el("ul", "lista-simple");
-    NovaConsejos.bolaDeNieve(pend).forEach(function (x) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", String(x.orden) + "️⃣")); var d = el("div"); d.append(el("strong", null, x.persona), el("small", null, ocultos ? "••••" : "Faltan " + dinero(x.falta))); li.append(d); ul.append(li); });
+    NovaConsejos.bolaDeNieve(pend).forEach(function (x) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", String(x.orden) + "️⃣")); var d = el("div"); d.append(el("strong", null, x.persona), el("small", null, ocultos ? "••••" : "Faltan " + dinero(x.falta), true)); li.append(d); ul.append(li); });
     art.append(ul);
   }
 
@@ -3202,7 +3208,7 @@
       if (!r) return res.append(el("p", "calc-res", "Escribe cuánto te pagaron.", true));
       var ul = el("ul", "lista-simple");
       [["🏠", "Pagos fijos que faltan este mes", r.fijos], ["🕊️", "Deudas", r.deuda], ["🐖", "Ahorro", r.ahorro], ["🎉", "Libre para gastar", r.libre]].forEach(function (x) {
-        var li = el("li", "consejo"); li.append(el("span", "consejo-icono", x[0])); var d = el("div"); d.append(el("strong", null, x[1]), el("small", null, dinero(x[2]))); li.append(d); ul.append(li);
+        var li = el("li", "consejo"); li.append(el("span", "consejo-icono", x[0])); var d = el("div"); d.append(el("strong", null, x[1], true), el("small", null, dinero(x[2]))); li.append(d); ul.append(li);
       });
       res.append(ul);
       if (!r.alcanza) res.append(el("p", "calc-res", "Ojo: lo que debes pagar es más de lo que te pagaron.", true));
@@ -3245,7 +3251,7 @@
     l.forEach(function (x) {
       var li = el("li", "consejo"); li.append(el("span", "consejo-icono", "📍")); var d = el("div");
       var a = el("a", null, "Ver en Mapas", true); a.href = "https://www.google.com/maps/search/?api=1&query=" + x.lat + "," + x.lng; a.target = "_blank"; a.rel = "noopener";
-      d.append(el("strong", null, x.nombre), el("small", null, ocultos ? "••••" : dinero(x.total) + " en " + x.veces + (x.veces === 1 ? " compra" : " compras")), a); li.append(d); ul.append(li);
+      d.append(el("strong", null, x.nombre), el("small", null, ocultos ? "••••" : dinero(x.total) + " en " + x.veces + (x.veces === 1 ? " compra" : " compras"), true), a); li.append(d); ul.append(li);
     });
     art.append(ul);
     var bc = el("button", "mini", "🔥 Ver mapa de calor", true); bc.type = "button"; bc.addEventListener("click", abrirMapaCalor); art.append(bc);
@@ -3255,9 +3261,9 @@
     var r = NovaConsejos.semanasDelMes(datos.movimientos);
     if (!r) return art.append(el("p", "nota", "Cuando tengas gastos, aquí ves en qué parte del mes se te va más la plata.", true));
     art.append(el("p", "calc-res", "Gastas más " + r.mayor.nombre.toLowerCase().replace("del 22 en adelante", "del 22 en adelante") + " (" + r.mayor.pct + " %).", true));
-    r.filas.forEach(function (f) { var fila = el("div", "sobre"); fila.append(el("small", null, f.nombre + " · " + (ocultos ? "••••" : dinero(f.total)) + " · " + f.pct + " %"), barraSimple(f.pct)); art.append(fila); });
+    r.filas.forEach(function (f) { var fila = el("div", "sobre"); fila.append(el("small", null, f.nombre + " · " + (ocultos ? "••••" : dinero(f.total)) + " · " + f.pct + " %", true), barraSimple(f.pct)); art.append(fila); });
     explicarGrafico(art, "En qué parte del mes gastas", "Historial de gastos agrupado por día del mes", r.filas.map(function (f) {
-      return [f.nombre, f.total];
+      return [traducirInterfaz(f.nombre), f.total];
     }));
   }
   function wReduccion(art, movs, ciclo, ref) {
@@ -3276,7 +3282,7 @@
     });
     art.append(ul);
     var sel = el("select"); datos.categorias.filter(function (c) { return c.tipo === "gasto"; }).forEach(function (c) { var o = el("option", null, etiquetaCategoria(c)); o.value = c.id; sel.append(o); });
-    var pct = el("select"); [5, 10, 15, 20, 30].forEach(function (v) { var o = el("option", null, "Bajar " + v + " %"); o.value = v; pct.append(o); }); pct.value = "10";
+    var pct = el("select"); [5, 10, 15, 20, 30].forEach(function (v) { var o = el("option", null, "Bajar " + v + " %", true); o.value = v; pct.append(o); }); pct.value = "10";
     marcarInterfaz(sel).setAttribute("aria-label", "Metas de reducción: categoría");
     marcarInterfaz(pct).setAttribute("aria-label", "Metas de reducción: porcentaje");
     var add = el("button", "mini", "+ Agregar meta", true); add.type = "button";
@@ -3315,7 +3321,7 @@
     var barra = el("div", "barra"), i = el("span"); i.style.width = s.puntaje + "%"; barra.append(i);
     art.append(grande, barra);
     var ul = el("ul", "lista-simple");
-    function fila(icono, tit, txt) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", icono)); var d = el("div"); d.append(el("strong", null, tit), el("small", null, ocultos ? "••••" : txt)); li.append(d); ul.append(li); }
+    function fila(icono, tit, txt) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", icono)); var d = el("div"); d.append(el("strong", null, tit, true), el("small", null, ocultos ? "••••" : txt, true)); li.append(d); ul.append(li); }
     fila("🛟", "Fondo de emergencia", s.fondoMeses == null ? "Cuando tengas gastos de meses anteriores te digo cuántos meses cubre tu saldo." : "Tu saldo cubre " + (Math.round(s.fondoMeses * 10) / 10) + " meses de gastos. La meta es 3 o más.");
     fila("⚖️", "Deudas frente a ingresos", deuda === 0 ? "No tienes deudas pendientes. ¡Bien!" : s.ratioDeuda == null ? "Debes " + dinero(deuda) + "." : "Debes " + dinero(deuda) + ", que equivale a " + (Math.round(s.ratioDeuda * 10) / 10) + " veces tus ingresos de este periodo.");
     var mp = NovaConsejos.mejorPeorMes(datos.movimientos);
@@ -3846,9 +3852,9 @@
     var filas = serie.map(function (p) {
       ingresos += p.ingresos;
       gastos += p.gastos;
-      return conIngresos ? [p.etiqueta + " · ingresos / gastos", p.ingresos, p.gastos] : [p.etiqueta, p.gastos];
+      return conIngresos ? [traducirInterfaz(p.etiqueta + " · ingresos / gastos"), p.ingresos, p.gastos] : [p.etiqueta, p.gastos];
     });
-    filas.unshift(conIngresos ? ["Total · ingresos / gastos", ingresos, gastos] : ["Gasto total", gastos]);
+    filas.unshift(conIngresos ? [traducirInterfaz("Total · ingresos / gastos"), ingresos, gastos] : [traducirInterfaz("Gasto total"), gastos]);
     explicarGrafico(art, nombre, periodoGrafico({ desde: desde, hasta: hasta }), filas);
   }
 
@@ -3865,7 +3871,7 @@
      ["📈", "vs periodo anterior", v.vsAnterior === null ? "—" : (v.vsAnterior > 0 ? "+" : "") + Math.round(v.vsAnterior) + "%"]
     ].forEach(function (x, i) {
       var d = el("div", "dato-rapido");
-      d.append(el("span", "dato-icono", x[0]), el("small", null, x[1]), el("strong", i === 3 && v.vsAnterior > 0 ? "negativo" : i === 3 && v.vsAnterior < 0 ? "positivo" : null, x[2]));
+      d.append(el("span", "dato-icono", x[0]), el("small", null, x[1], true), el("strong", i === 3 && v.vsAnterior > 0 ? "negativo" : i === 3 && v.vsAnterior < 0 ? "positivo" : null, x[2], i === 2));
       rej.append(d);
     });
     art.append(rej);
@@ -3944,20 +3950,23 @@
     var max = Math.max.apply(null, s.map(function (x) { return Math.max(x.ingresos, x.gastos); }).concat([1]));
     var g = el("div", "barras-dobles");
     g.setAttribute("role", "img");
-    g.setAttribute("aria-label", s.map(function (x) { return x.etiqueta + ": ingresos " + dinero(x.ingresos) + ", gastos " + dinero(x.gastos); }).join("; "));
+    g.setAttribute("aria-label", s.map(function (x) {
+      return formatearInterfaz("{0}: ingresos {1}, gastos {2}", [x.etiqueta, dinero(x.ingresos), dinero(x.gastos)]);
+    }).join("; "));
     s.forEach(function (x, i) {
       var col = el("div", "par" + (i === s.length - 1 ? " actual" : ""));
       var barras = el("div", "par-barras");
       var bi = el("span", "b-ingreso"), bg = el("span", "b-gasto");
       bi.style.height = Math.max(2, (x.ingresos / max) * 100) + "%"; bg.style.height = Math.max(2, (x.gastos / max) * 100) + "%";
-      bi.title = "Ingresos " + x.etiqueta + ": " + dinero(x.ingresos); bg.title = "Gastos " + x.etiqueta + ": " + dinero(x.gastos);
+      marcarAtributosInterfaz(bi).title = "Ingresos " + x.etiqueta + ": " + dinero(x.ingresos);
+      marcarAtributosInterfaz(bg).title = "Gastos " + x.etiqueta + ": " + dinero(x.gastos);
       barras.append(bi, bg);
       col.append(barras, el("small", null, x.etiqueta));
       g.append(col);
     });
     var ult = s[s.length - 1];
     var ley = el("div", "leyenda");
-    ley.append(el("span", "l-ingreso", "Ingresos " + dinero(ult.ingresos)), el("span", "l-gasto", "Gastos " + dinero(ult.gastos)));
+    ley.append(el("span", "l-ingreso", "Ingresos " + dinero(ult.ingresos), true), el("span", "l-gasto", "Gastos " + dinero(ult.gastos), true));
     art.append(g, ley);
     graficarSerieIA(art, "Ingresos vs gastos", ciclo, s, true);
   }
@@ -4010,15 +4019,15 @@
     titulo(art, "Balance futuro");
     art.append(el("p", "nota", "Proyección a 90 días según tu promedio de los últimos 90 días (sin contar los límites).", true));
     var p = A.proyeccion(datos.movimientos, saldoTotal());
-    var svg = lineaSVG(p.map(function (x) { return x.saldo; }), ["Hoy", "30d", "60d", "90d"], p[3].saldo < p[0].saldo ? "baja" : "sube");
+    var svg = lineaSVG(p.map(function (x) { return x.saldo; }), [traducirInterfaz("Hoy"), "30d", "60d", "90d"], p[3].saldo < p[0].saldo ? "baja" : "sube");
     svg.setAttribute("role", "img");
-    marcarInterfaz(svg).setAttribute("aria-label", "Balance proyectado: " + p.map(function (x) { return x.dias + " días " + dinero(x.saldo); }).join(", "));
+    marcarInterfaz(svg).setAttribute("aria-label", "Balance proyectado: " + p.map(function (x) { return formatearInterfaz("{0} días {1}", [x.dias, dinero(x.saldo)]); }).join(", "));
     art.append(svg);
     var fila = el("div", "fila-proyeccion");
     fila.append(el("span", "nota", "Proyectado en 90 días", true), el("strong", p[3].saldo < 0 ? "negativo" : "positivo", (p[3].saldo < 0 ? "−" : "") + dinero(Math.abs(p[3].saldo))));
     art.append(fila);
     explicarGrafico(art, "Balance futuro", "Proyección de hoy a 90 días", p.map(function (x) {
-      return [x.dias + " días", x.saldo];
+      return [traducirInterfaz(x.dias + " días"), x.saldo];
     }));
   }
 
@@ -4043,14 +4052,14 @@
         pintarAnalisis();
         pintarWidgets($("widgets-inicio"), true);
       });
-      lab.append(chk, document.createTextNode(info.nombre));
+      marcarInterfaz(lab).append(chk, document.createTextNode(info.nombre));
       if (w.id === "sugerencias-hora") {
         li.append(lab);
         ul.append(li);
         return;
       }
-      var sube = el("button", "icono-btn", "↑"); sube.type = "button"; sube.disabled = i === 1; sube.setAttribute("aria-label", "Subir " + info.nombre);
-      var baja = el("button", "icono-btn", "↓"); baja.type = "button"; baja.disabled = i === lista.length - 1; baja.setAttribute("aria-label", "Bajar " + info.nombre);
+      var sube = el("button", "icono-btn", "↑"); sube.type = "button"; sube.disabled = i === 1; marcarAtributosInterfaz(sube).setAttribute("aria-label", "Subir " + info.nombre);
+      var baja = el("button", "icono-btn", "↓"); baja.type = "button"; baja.disabled = i === lista.length - 1; marcarAtributosInterfaz(baja).setAttribute("aria-label", "Bajar " + info.nombre);
       function mover(d) { var x = lista.splice(i, 1)[0]; lista.splice(i + d, 0, x); guardarWidgets(lista); pintarPersonalizar(); pintarAnalisis(); pintarWidgets($("widgets-inicio"), true); }
       sube.addEventListener("click", function () { mover(-1); });
       baja.addEventListener("click", function () { mover(1); });
