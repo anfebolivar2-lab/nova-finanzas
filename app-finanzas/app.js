@@ -1044,7 +1044,7 @@
       ? dinero(s.porDia) + " / día · " + s.dias + (s.dias === 1 ? " día restante" : " días restantes")
       : "Ya gastaste todo lo " + (b.conPresupuesto ? "del presupuesto" : "que entró") + " en este periodo.";
     $("seguro-nota").className = "nota" + (s.resto > 0 ? "" : " mal");
-    $("seguro-nota").title = s.resto > 0 ? (b.conPresupuesto ? "Del presupuesto" : "De lo que entró") + " hasta el " + fechaCorta.format(ultimo) : "";
+    marcarAtributosInterfaz($("seguro-nota")).title = s.resto > 0 ? (b.conPresupuesto ? "Del presupuesto" : "De lo que entró") + " hasta el " + fechaCorta.format(ultimo) : "";
   }
 
   function pintarPresupuesto() {
@@ -5916,15 +5916,15 @@
     descargar((nombre || "nova-transacciones") + "-" + hoyArchivo() + ".csv", A.csv(movs, [
       { titulo: "Fecha", valor: function (m) { return A.claveDia(m.fecha); } },
       { titulo: "Hora", valor: function (m) { return hora.format(new Date(m.fecha)); } },
-      { titulo: "Tipo", valor: function (m) { return m.tipo === "ingreso" ? "Ingreso" : "Gasto"; } },
+      { titulo: "Tipo", valor: function (m) { return traducirInterfaz(m.tipo === "ingreso" ? "Ingreso" : "Gasto"); } },
       { titulo: "Descripción", valor: function (m) { return m.descripcion; } },
       { titulo: "Categoría", valor: function (m) { return nombreCategoria(m.categoria_id); } },
       { titulo: "Valor", valor: function (m) { return (m.tipo === "ingreso" ? 1 : -1) * num(m.monto); } },
       { titulo: "Cuenta", valor: function (m) { return cuenta(m.cuenta_id); } },
-      { titulo: "Estado", valor: function (m) { return m.estado || "pagado"; } },
+      { titulo: "Estado", valor: function (m) { return traducirInterfaz(m.estado || "pagado"); } },
       { titulo: "Etiquetas", valor: function (m) { return (m.etiquetas || []).map(function (e) { return "#" + e; }); } },
       { titulo: "Nota", valor: function (m) { return m.nota || ""; } }
-    ]), "text/csv;charset=utf-8");
+    ], null, traducirInterfaz), "text/csv;charset=utf-8");
   }
   document.querySelectorAll("[data-exportar]").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -5938,24 +5938,24 @@
       if (que === "movimientos") {
         if (ocultos) return toast("Muestra los montos para exportar el CSV");
         return descargar("nova-transacciones-" + hoyArchivo() + ".csv",
-          A.movimientosACsv(filasDeTodosLosEspacios("movimientos"), datos.categorias, filasDeTodosLosEspacios("cuentas")), "text/csv;charset=utf-8");
+          A.movimientosACsv(filasDeTodosLosEspacios("movimientos"), datos.categorias, filasDeTodosLosEspacios("cuentas"), traducirInterfaz), "text/csv;charset=utf-8");
       }
       if (que === "categorias") {
         return descargar("nova-categorias-" + hoyArchivo() + ".csv", A.csv(datos.categorias, [
           { titulo: "Nombre", valor: function (c) { return c.nombre; } },
-          { titulo: "Tipo", valor: function (c) { return c.tipo; } },
-          { titulo: "Grupo", valor: function (c) { return A.grupoDe(c); } },
+          { titulo: "Tipo", valor: function (c) { return traducirInterfaz(c.tipo); } },
+          { titulo: "Grupo", valor: function (c) { return traducirInterfaz(A.grupoDe(c)); } },
           { titulo: "Movimientos", valor: function (c) { return usosCategoria(c.id); } }
-        ]), "text/csv;charset=utf-8");
+        ], null, traducirInterfaz), "text/csv;charset=utf-8");
       }
       if (que === "limites") {
         var filas = datos.limites.map(function (l) { var e = estadoLimite(l); return { n: l.categoria_id != null ? nombreCategoria(l.categoria_id) : "Todas las categorías", c: l.ciclo, m: l.monto, g: e.gastado, r: l.recurrente }; });
         if (datos.perfil.presupuesto_monto) filas.unshift({ n: "Presupuesto general", c: cicloEfectivo(), m: datos.perfil.presupuesto_monto, g: gastadoEn(Periodos.periodo(cicloEfectivo())), r: true });
         return descargar("nova-presupuestos-" + hoyArchivo() + ".csv", A.csv(filas, [
-          { titulo: "Nombre", valor: function (f) { return f.n; } }, { titulo: "Periodo", valor: function (f) { return f.c; } },
+          { titulo: "Nombre", valor: function (f) { return f.n; } }, { titulo: "Periodo", valor: function (f) { return traducirInterfaz(f.c); } },
           { titulo: "Límite", valor: function (f) { return num(f.m); } }, { titulo: "Gastado este periodo", valor: function (f) { return f.g; } },
-          { titulo: "Recurrente", valor: function (f) { return f.r ? "Sí" : "No"; } }
-        ]), "text/csv;charset=utf-8");
+          { titulo: "Recurrente", valor: function (f) { return traducirInterfaz(f.r ? "Sí" : "No"); } }
+        ], null, traducirInterfaz), "text/csv;charset=utf-8");
       }
       if (que === "respaldo") {
         return descargar("nova-respaldo-" + hoyArchivo() + ".json", JSON.stringify(datosRespaldo(), null, 2), "application/json");
@@ -9386,9 +9386,9 @@
   }
   function agregarAyudaDueno(tarjeta, clave, nombre, id) {
     var boton = el("button", "dueno-ayuda-btn", "ℹ️", true);
-    var texto = el("small", "dueno-ayuda-texto", Dueno.ayudaNumeros[clave]);
+    var texto = el("small", "dueno-ayuda-texto", Dueno.ayudaNumeros[clave], true);
     boton.type = "button";
-    boton.setAttribute("aria-label", "Ayuda sobre " + nombre);
+    marcarAtributosInterfaz(boton).setAttribute("aria-label", "Ayuda sobre " + nombre);
     boton.setAttribute("aria-pressed", "false");
     boton.setAttribute("aria-controls", id);
     texto.id = id;
@@ -9788,7 +9788,7 @@
     var comparativo = negocio.comparativo;
     var tabla = el("table", "dueno-negocio-tabla"), cab = el("tr"), cuerpo = el("tbody");
     ["Indicador", comparativo.mes, comparativo.mesAnterior, "Cambio"].forEach(function (texto) {
-      var th = el("th", null, texto);
+      var th = el("th", null, texto, true);
       th.scope = "col";
       cab.append(th);
     });
@@ -9796,7 +9796,7 @@
     encabezado.append(cab);
     tabla.append(encabezado, cuerpo);
     comparativo.filas.forEach(function (fila) {
-      var tr = el("tr"), th = el("th", null, fila.nombre);
+      var tr = el("tr"), th = el("th", null, fila.nombre, true);
       th.scope = "row";
       tr.append(th);
       [fila.actual, fila.anterior].forEach(function (valor) {
@@ -9856,7 +9856,7 @@
       costosCargadosDueno = true;
     }
     var costos = costosActualesDueno();
-    $("dueno-costos-total").textContent = textoCostosDueno(costos);
+    marcarInterfaz($("dueno-costos-total")).textContent = textoCostosDueno(costos);
     if (!costos.valido) mensaje("dueno-costos-mensaje", "Ingresa valores no negativos con hasta dos decimales.", true);
     else if (guardar) {
       var guardado = guardarLocal(claveCostosDueno, costos.valores);
@@ -9870,12 +9870,15 @@
   $("dueno-informe-abrir").addEventListener("click", function () {
     if (!soyDueno() || !negocioDueno) return;
     $("informe-dueno-datos").replaceChildren(contenidoNegocioDueno(negocioDueno, "h2"),
-      el("h2", null, "Costos de operación", true), el("p", null, textoCostosDueno(costosActualesDueno())));
+      el("h2", null, "Costos de operación", true), el("p", null, textoCostosDueno(costosActualesDueno()), true));
     abrirCapa("pantalla-informe-dueno");
     $("pantalla-informe-dueno").scrollTop = 0;
   });
   $("informe-dueno-imprimir").addEventListener("click", function () {
-    if (soyDueno()) window.print();
+    if (soyDueno()) {
+      if (Idioma) Idioma.traducirNodo($("pantalla-informe-dueno"));
+      window.print();
+    }
   });
 
   function pintarAtribucionDueno(d) {
@@ -9901,7 +9904,7 @@
       etiqueta.htmlFor = campo.id;
       var boton = el("button", "mini", "Copiar", true);
       boton.type = "button";
-      boton.setAttribute("aria-label", "Copiar enlace de " + fila.nombre);
+      marcarAtributosInterfaz(boton).setAttribute("aria-label", "Copiar enlace de " + fila.nombre);
       boton.addEventListener("click", function () { copiarEnlace(fila.url); });
       grupo.append(etiqueta, campo, boton);
       enlaces.append(grupo);
@@ -10664,7 +10667,7 @@
     if (respaldo && (!visita.respaldo || Date.parse(respaldo.creado_en) >= Date.parse(visita.respaldo.creado_en))) {
       visita.respaldo = respaldo;
     }
-    $("dueno-respaldo-ultimo").textContent = Dueno.resumenRespaldo(visita.respaldo);
+    marcarInterfaz($("dueno-respaldo-ultimo")).textContent = Dueno.resumenRespaldo(visita.respaldo);
   }
 
   $("dueno-respaldo-crear").addEventListener("click", async function () {
@@ -10913,7 +10916,7 @@
   }
   function fechaDelDia(clave) {
     var p = clave.split("-").map(Number), d = new Date(p[0], p[1] - 1, p[2]);
-    return new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long" }).format(d);
+    return new Intl.DateTimeFormat(Idioma ? Idioma.locale() : "es-CO", { weekday: "long", day: "numeric", month: "long" }).format(d);
   }
   function pintarDiasCalendario(grilla, c, esGasto, elegido, elegir) {
     grilla.replaceChildren();
@@ -10925,7 +10928,7 @@
       b.type = "button";
       b.dataset.dia = x.clave;
       b.append(el("span", "cal-num", String(x.dia)), el("span", "cal-valor", valor > 0 ? montoCorto(valor) : ocultos || x.futuro ? "" : esGasto ? "✓" : ""));
-      b.setAttribute("aria-label", fechaDelDia(x.clave) + ": " + (valor > 0 ? (ocultos ? (esGasto ? "con gastos" : "con ingresos") : (esGasto ? "gastaste " : "ganaste ") + dinero(valor)) : x.futuro ? "todavía no llega" : esGasto ? "no gastaste" : "sin ingresos"));
+      marcarAtributosInterfaz(b).setAttribute("aria-label", fechaDelDia(x.clave) + ": " + (valor > 0 ? (ocultos ? (esGasto ? "con gastos" : "con ingresos") : (esGasto ? "gastaste " : "ganaste ") + dinero(valor)) : x.futuro ? "todavía no llega" : esGasto ? "no gastaste" : "sin ingresos"));
       b.setAttribute("aria-pressed", String(elegido === x.clave));
       b.addEventListener("click", function () { elegir(x.clave); });
       grilla.append(b);
@@ -11333,13 +11336,18 @@
   var iaActiva = true;
   function iaDisponible() { return iaActiva && enLinea() && !!cliente && !!fuente && !fuente.demo; }
   function hoyLocal() { return A.claveDia(new Date()); }
+  // La IA responde en el idioma que la persona eligió en la app (solo si no es español; sin el campo todo sigue igual).
+  function conIdiomaIA(cuerpo) {
+    var id = window.NovaIdioma && window.NovaIdioma.actual ? window.NovaIdioma.actual() : "es";
+    return id && id !== "es" ? Object.assign({ idioma: id }, cuerpo) : cuerpo;
+  }
   function invocarIA(cuerpo, via) {
     if (!enLinea()) return Promise.reject(new Error("Sin internet: la IA necesita conexión. Todo lo demás de NOVA sigue funcionando sin internet."));
     // Si la IA no contesta en 50 segundos, se avisa en vez de dejar "Pensando…" para siempre.
     var uso = usoActivoEventos(), aviso;
     registrarEventoDe(uso, "ia", cuerpo.imagen ? "pregunta_foto" : via === "voz" ? "pregunta_voz" : "pregunta_texto");
     var tiempo = new Promise(function (_, mal) { aviso = setTimeout(function () { mal(errorIA(408, "La IA tardó demasiado. Revisa tu conexión e intenta otra vez.")); }, 50000); });
-    var llamada = cliente.functions.invoke("nova-ia", { body: cuerpo }).then(function (res) {
+    var llamada = cliente.functions.invoke("nova-ia", { body: conIdiomaIA(cuerpo) }).then(function (res) {
       if (res.error) {
         var estado = res.error.context && res.error.context.status;
         if (estado === 503) iaActiva = false; // la clave de Gemini todavía no está puesta
@@ -11391,7 +11399,7 @@
       return fetch(cfg.supabaseUrl + "/functions/v1/nova-ia", {
         method: "POST", signal: control.signal,
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, apikey: cfg.supabaseKey },
-        body: JSON.stringify(Object.assign({ stream: true }, cuerpo))
+        body: JSON.stringify(conIdiomaIA(Object.assign({ stream: true }, cuerpo)))
       }).then(function (r) {
         if (!r.ok) {
           return r.json().catch(function () { return {}; }).then(function (c) {
@@ -13581,15 +13589,15 @@
     var resumen = "";
     if (cifrado) {
       var contenido = TABLAS.filter(function (t) { return Array.isArray(copia[t]) && copia[t].length; }).map(function (t) {
-        return copia[t].length + " " + t.replace(/_grupo$/, " de grupo");
+        return copia[t].length + " " + traducirInterfaz(t.replace(/_grupo$/, " de grupo"));
       });
-      if (copia.perfil) contenido.push("datos del perfil");
-      resumen = (contenido.join(", ") || "El respaldo está vacío.") + "\n\n";
+      if (copia.perfil) contenido.push(traducirInterfaz("datos del perfil"));
+      resumen = (contenido.join(", ") || traducirInterfaz("El respaldo está vacío.")) + "\n\n";
     }
     if (!nuevos.length && !cifrado) return mensaje(idMensaje, "No había nada nuevo: todos esos movimientos ya están en NOVA.");
     var accion = nuevos.length === 1 ? "Solo se agregará 1 movimiento faltante"
       : "Solo se agregarán " + nuevos.length + " movimientos faltantes";
-    if (!confirm(traducirInterfaz(resumen + accion + " a tu espacio actual. ¿Continuar?"))) return;
+    if (!confirm(resumen + traducirInterfaz(accion + " a tu espacio actual. ¿Continuar?"))) return;
     if (!nuevos.length) return mensaje(idMensaje, "El respaldo no trae movimientos nuevos.");
     var cuentas = Array.isArray(copia.cuentas) ? copia.cuentas : [];
     var categorias = Array.isArray(copia.categorias) ? copia.categorias : [];
@@ -13802,7 +13810,7 @@
       var titulo = movimiento ? f.descripcion : aporte ? (meta ? meta.nombre : "Aporte a una meta") : f.nombre;
       var tipo = movimiento ? (f.tipo === "ingreso" ? "Ingreso" : "Gasto") : aporte ? "Aporte" : "Meta";
       var valor = movimiento || aporte ? dineroEn(num(f.monto), monedaDe(f.espacio_id)) : dinero(num(f.objetivo));
-      txt.append(el("strong", null, titulo), el("small", null, tipo + " · borrado el " + fechaCorta.format(new Date(e.borrado)) + (ocultos ? "" : " · " + valor), true));
+      txt.append(el("strong", null, titulo, aporte && !meta), el("small", null, tipo + " · borrado el " + fechaCorta.format(new Date(e.borrado)) + (ocultos ? "" : " · " + valor), true));
       var acciones = el("div", "mov-acciones");
       var rec = botonHabito("Restaurar", function () {
         rec.disabled = true;
@@ -13918,9 +13926,9 @@
     var ul = $("lista-pruebas"); ul.replaceChildren(); resultadoPruebas = "";
     var P = (window.Capacitor && window.Capacitor.Plugins) || {};
     function fila(nombre) {
-      var li = el("li", "consejo"), ic = el("span", "consejo-icono", "⏳"), d = el("div"), t = el("strong", null, nombre), s = el("small", null, "Probando…", true);
+      var li = el("li", "consejo"), ic = el("span", "consejo-icono", "⏳"), d = el("div"), t = el("strong", null, nombre, true), s = el("small", null, "Probando…", true);
       d.append(t, s); li.append(ic, d); ul.append(li);
-      return function (ok, detalle) { ic.textContent = ok === null ? "➖" : ok ? "✅" : "❌"; s.textContent = detalle; resultadoPruebas += (ok === null ? "-" : ok ? "OK" : "FALLA") + " · " + nombre + ": " + detalle + "\n"; };
+      return function (ok, detalle) { ic.textContent = ok === null ? "➖" : ok ? "✅" : "❌"; s.textContent = detalle; resultadoPruebas += traducirInterfaz(ok === null ? "-" : ok ? "OK" : "FALLA") + " · " + traducirInterfaz(nombre) + ": " + traducirInterfaz(detalle) + "\n"; };
     }
     if (!fuente || fuente.demo) { ul.append(el("li", "vacio", "Entra con tu cuenta (no el modo demostración) para ejecutar las pruebas.", true)); return Promise.resolve(); }
     var versionTxt = (window.__novaVersion || ""), ent = enApp ? "app Android" : "navegador";
@@ -13971,7 +13979,7 @@
       if (!N) return f5(false, "esta APK no trae las notificaciones");
       return N.requestPermissions().then(function (perm) {
         if (!perm || perm.display !== "granted") throw new Error("falta el permiso de notificaciones (actívalo en los ajustes de Android)");
-        return N.registerActionTypes({ types: [{ id: "PRUEBA", actions: [{ id: "uno", title: "Botón 1" }, { id: "dos", title: "Botón 2" }] }] });
+        return N.registerActionTypes({ types: [{ id: "PRUEBA", actions: [{ id: "uno", title: traducirInterfaz("Botón 1") }, { id: "dos", title: traducirInterfaz("Botón 2") }] }] });
       }).then(function () {
         return N.schedule({ notifications: [{ id: 700000900, title: traducirInterfaz("🧪 Prueba de teclas rápidas"), body: traducirInterfaz("Baja esta notificación y toca «Botón 1» o «Botón 2»."), actionTypeId: "PRUEBA", schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true } }] });
       }).then(function () { f5(true, "en 5 segundos llega una notificación: bájala y toca un botón. Si NOVA se abre y dice «Botón tocado», funciona"); });
@@ -13990,7 +13998,7 @@
   $("btn-pruebas").addEventListener("click", function () { $("lista-pruebas").replaceChildren(); $("pruebas-copiar").hidden = true; $("pruebas-widget").hidden = true; abrirCapa("pantalla-pruebas"); });
   $("pruebas-ejecutar").addEventListener("click", function (e) { var b = e.target; b.disabled = true; ejecutarPruebas().finally(function () { b.disabled = false; }); });
   $("pruebas-copiar").addEventListener("click", function () {
-    var txt = "Pruebas de NOVA\n" + resultadoPruebas;
+    var txt = traducirInterfaz("Pruebas de NOVA") + "\n" + resultadoPruebas;
     (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast("¡Copiado!", "Pégalo en el chat"); }, function () { compartirTexto("Pruebas de NOVA", txt); });
   });
   $("pruebas-widget-real").addEventListener("click", function () { ultimoWidget = ""; actualizarWidget(); toast("Listo", "El widget vuelve a mostrar tus datos"); });

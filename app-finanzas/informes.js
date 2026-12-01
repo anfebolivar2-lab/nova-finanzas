@@ -13,9 +13,10 @@
   function localeInforme() { return raiz.NovaIdioma ? raiz.NovaIdioma.locale() : "es-CO"; }
   function traducir(texto) { return raiz.NovaIdioma ? raiz.NovaIdioma.traducirTexto(texto) : texto; }
   function formatoNumero(valor, decimales) {
+    // Helvetica de jsPDF admite el espacio no separable, pero no el estrecho de fr-FR.
     return new Intl.NumberFormat(localeInforme(), {
       minimumFractionDigits: decimales, maximumFractionDigits: decimales
-    }).format(valor);
+    }).format(valor).replace(/\u202f/g, "\u00a0");
   }
 
   function estadoFinancieroMensual(movimientos, categorias, cuentasConSaldo, ahora) {
@@ -64,7 +65,7 @@
     return new Promise(function (ok, mal) {
       var s = document.createElement("script");
       s.src = src; s.onload = ok;
-      s.onerror = function () { mal(new Error("No se pudo cargar " + src + ". Revisa tu conexión e inténtalo otra vez.")); };
+      s.onerror = function () { mal(new Error(traducir("No se pudo cargar " + src + ". Revisa tu conexión e inténtalo otra vez."))); };
       document.head.append(s);
     });
   }
@@ -351,7 +352,7 @@
         y = tabla({
           startY: y, head: [[traducir("Categoría"), traducir("Movimientos"), traducir("Total"), traducir("% del gasto"), ""]],
           body: inf.categorias.map(function (c) { return [c.nombre, c.cantidad, cop(c.total), pct(c.pct), ""]; }),
-          foot: [[traducir("Total"), inf.categorias.reduce(function (s, c) { return s + c.cantidad; }, 0), cop(K.gastos), "100,0 %", ""]],
+          foot: [[traducir("Total"), inf.categorias.reduce(function (s, c) { return s + c.cantidad; }, 0), cop(K.gastos), pct(100), ""]],
           footStyles: { fillColor: [232, 240, 235], textColor: [21, 32, 26], fontStyle: "bold" },
           columnStyles: { 1: { halign: "center", cellWidth: 24 }, 2: { halign: "right", cellWidth: 34 }, 3: { halign: "right", cellWidth: 24 }, 4: { cellWidth: 40 } },
           didDrawCell: function (d) {

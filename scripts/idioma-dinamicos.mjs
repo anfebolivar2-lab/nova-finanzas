@@ -83,6 +83,10 @@ function candidatos(texto) {
   return [texto];
 }
 
+function esTraduccionInforme(marco, archivo) {
+  return archivo === "informes" && marco.nombre === "traducir" && marco.argumento === 0;
+}
+
 export function inventariarDinamicos(codigo, archivo) {
   const tokens = tokenizar(codigo);
   const resultados = new Map();
@@ -135,6 +139,7 @@ export function inventariarDinamicos(codigo, archivo) {
       if (archivo === "consejos" && m.nombre === "add" && [2, 3].includes(m.argumento)) origen = m.nombre;
       break;
     }
+    if (!origen && esTraduccionInforme(marco, archivo)) origen = "traducir";
     if (!origen) continue;
     const literal = textoLiteral(token);
     // El conversor usa este código de error para control de flujo.
@@ -170,6 +175,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const soloResumen = process.argv.includes("--resumen");
   const tanda46 = process.argv.includes("--tanda-46");
   const tanda47 = process.argv.includes("--tanda-47");
+  const tanda48 = process.argv.includes("--tanda-48");
   const tramo47 = new Set(["app", "analisis", "consejos", "informes", "calculadoras"]);
   const tramo46 = new Set(["app", "herramientas", "enlaces", "actualizacion", "recibo", "periodos", "inversiones"]);
   const contarTraducido = (idioma, texto, datos) => claves[idioma].has(texto) ||
@@ -190,6 +196,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const fin = codigo.indexOf("  function cargarEncuestaNube()", inicio);
       if (inicio < 0 || fin < 0) throw new Error("No se encontraron los límites de la tanda 47.");
       codigo = codigo.slice(0, inicio).replace(/[^\n]/g, "") + codigo.slice(inicio, fin);
+    }
+    if (tanda48 && archivo === "app") {
+      const inicio = codigo.indexOf("  function pintarEncuestaInicio()");
+      if (inicio < 0) throw new Error("No se encontró el comienzo del tramo de la tanda 48.");
+      codigo = codigo.slice(0, inicio).replace(/[^\n]/g, "") + codigo.slice(inicio);
     }
     if (tanda47 && archivo === "informes") {
       const inicio = codigo.indexOf("  function estadoFinancieroMensual(");
@@ -214,7 +225,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }
     }
   }
-  const cantidad = tanda46 || tanda47 ? 40 : 30;
+  const cantidad = tanda46 || tanda47 || tanda48 ? 40 : 30;
   console.log(`\n${totales.size} candidatos únicos pendientes. Primeros ${Math.min(cantidad, totales.size)} por prioridad y apariciones:`);
   for (const [texto] of [...totales].sort(([a, n], [b, m]) => m - n || b.length - a.length || a.localeCompare(b, "es")).slice(0, cantidad)) {
     console.log(`  ${JSON.stringify(texto)}`);
