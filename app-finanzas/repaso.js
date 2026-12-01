@@ -64,7 +64,10 @@
     if (!actual.cantidad) return [];
     var serie = serieMeses(movs, anio, mes0, 6);
     var anterior = serie[serie.length - 2];
-    var nombre = meses[mes0], anteriorNombre = meses[(mes0 + 11) % 12];
+    var mesLargo = opciones.locale && new Intl.DateTimeFormat(opciones.locale, { month: "long" });
+    var mesCorto = opciones.locale && new Intl.DateTimeFormat(opciones.locale, { month: "short" });
+    function nombreMes(m) { return mesLargo ? mesLargo.format(new Date(2024, m, 1)) : meses[m]; }
+    var nombre = nombreMes(mes0), anteriorNombre = nombreMes((mes0 + 11) % 12);
     var paginas = [];
     function agregar(id, tono, emoji, titulo, valor, texto, datos) {
       paginas.push({ id: id, tipo: id, tono: tono, emoji: emoji, titulo: titulo, valor: valor, texto: texto, datos: datos || {} });
@@ -139,7 +142,7 @@
       }
       agregar("tendencia", tonoTendencia, "📊", tendencia, null, "Lo que te quedó cada mes.", {
         barras: serie.map(function (m, indice) {
-          return { etiqueta: meses[m.mes0].slice(0, 3), valor: m.neto, actual: indice === serie.length - 1 };
+          return { etiqueta: mesCorto ? mesCorto.format(new Date(2024, m.mes0, 1)) : meses[m.mes0].slice(0, 3), valor: m.neto, actual: indice === serie.length - 1 };
         })
       });
     }
@@ -173,7 +176,7 @@
 
     agregar("cierre", tono, tono === "ojo" ? "💪" : "🚀", tono === "ojo" ? "Tú puedes con el mes que viene" : "¡Sigue así!", null,
       conDatos.length === 1 ? "Sigue anotando para comparar tus próximos meses." : "Cada movimiento que anotas te ayuda a conocer mejor tu plata.",
-      { boton: "Empezar " + meses[(mes0 + 1) % 12] });
+      { boton: "Empezar " + nombreMes((mes0 + 1) % 12) });
     return paginas;
   }
 

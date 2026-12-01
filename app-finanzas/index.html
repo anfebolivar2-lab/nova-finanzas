@@ -71,7 +71,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
-<div id="splash" role="status" aria-label="Cargando NOVA">
+<div id="splash" data-traducir role="status" aria-label="Cargando NOVA">
   <svg viewBox="0 0 512 512" aria-hidden="true">
     <path d="M240 122l36 113 114 37-114 37-36 113-36-113-114-37 114-37z"/>
     <path d="M372 104l12 35 34 11-34 11-12 35-12-35-34-11 34-11z"/>
@@ -97,14 +97,16 @@
 
 <!-- Inicio de sesión -->
 <!-- Solo dentro de la app instalada: avisa cuando hay una APK más nueva -->
-<a id="aviso-version" class="boton-apk aviso-version" rel="noopener" hidden>
+<a id="aviso-version" data-traducir class="boton-apk aviso-version" rel="noopener" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
   <span><strong>Hay una versión nueva de NOVA</strong><small id="aviso-version-texto" role="status">Toca para descargarla. Al abrir el archivo, toca Actualizar.</small></span>
 </a>
 
-<section id="pantalla-auth" class="auth" hidden>
+<section id="pantalla-auth" class="auth" data-traducir hidden>
+  <div id="bienv-idioma-acceso" class="idioma-selector" role="group" aria-label="Idioma"><button type="button" data-idioma="es" aria-label="Español" aria-pressed="true">ES</button><button type="button" data-idioma="en" aria-label="Inglés" aria-pressed="false">EN</button><button type="button" data-idioma="pt" aria-label="Portugués" aria-pressed="false">PT</button><button type="button" data-idioma="fr" aria-label="Francés" aria-pressed="false">FR</button></div>
   <div class="logo grande"><span>NOVA</span><svg class="chispa" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></div>
   <p class="auth-lema">Anota tus gastos escribiendo o hablando. NOVA hace las cuentas.</p>
+  <button type="button" id="bienv-ver-acceso" class="enlace">¿Qué puede hacer NOVA? Ver el recorrido</button>
   <form id="form-auth" class="tarjeta auth-form" novalidate>
     <label for="auth-email">Correo</label>
     <input id="auth-email" type="email" autocomplete="email" required>
@@ -209,7 +211,7 @@
 
 <!-- App -->
 <div id="pantalla-app" class="app en-inicio" hidden>
-  <div id="banner-red" class="banner-red" role="status" hidden></div>
+  <div id="banner-red" data-traducir class="banner-red" role="status" hidden></div>
   <p id="aviso-demo" class="aviso-demo" hidden>Modo demostración: los datos son de ejemplo y no se guardan.</p>
 
   <aside id="aviso-version-minima" class="tarjeta aviso-config" role="status" hidden>
@@ -220,9 +222,9 @@
   <header class="cabecera">
     <div class="logo"><span>NOVA</span><svg class="chispa" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></div>
     <div class="cabecera-contexto">
-      <p id="cabecera-titulo" class="cabecera-titulo" hidden></p>
-      <button type="button" id="btn-espacio" class="chip-espacio" aria-haspopup="dialog" aria-label="Cambiar de espacio"><span id="esp-ico" class="esp-ico" aria-hidden="true">👛</span><span id="esp-nombre">Principal</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-      <span id="comp-con" class="nota" hidden></span>
+      <p id="cabecera-titulo" data-traducir class="cabecera-titulo" hidden></p>
+      <button type="button" id="btn-espacio" class="chip-espacio" aria-haspopup="dialog" aria-label="Cambiar de espacio"><span id="esp-ico" class="esp-ico" aria-hidden="true">👛</span><span id="esp-nombre" data-no-traducir>Principal</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <span id="comp-con" data-no-traducir class="nota" hidden></span>
       <span id="cabecera-periodo" class="cabecera-periodo" hidden></span>
       <details class="periodo-inicio">
         <summary><span id="inicio-periodo"></span></summary>
@@ -233,7 +235,7 @@
         </div>
       </details>
     </div>
-    <button type="button" id="btn-ojo" class="icono-btn" aria-pressed="false" aria-label="Ocultar los valores"></button>
+    <button type="button" id="btn-ojo" data-traducir class="icono-btn" aria-pressed="false" aria-label="Ocultar los valores"></button>
     <button type="button" class="avatar" id="avatar" data-ir="ajustes" aria-label="Configuración"></button>
   </header>
 
@@ -248,7 +250,7 @@
       <article class="tarjeta saldo">
         <button type="button" class="saldo-titulo">Balance disponible <span aria-hidden="true">›</span></button>
         <strong id="saldo-total" class="saldo-valor"></strong>
-        <p id="saldo-arrastre" class="nota" hidden></p>
+        <p id="saldo-arrastre" data-traducir class="nota" hidden></p>
         <button type="button" id="saldo-cuentas" class="pildora pildora-boton" aria-label="Cuadrar el saldo de tus cuentas">
           <span>Saldo en cuentas</span><strong id="saldo-cuentas-valor"></strong>
         </button>
@@ -289,7 +291,7 @@
         <strong id="seguro-valor"></strong>
         <div class="seguro-diario">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8m-8 4h8m-8 4h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01M16 18h.01"/></svg>
-          <span id="seguro-nota" class="nota"></span>
+          <span id="seguro-nota" data-traducir class="nota"></span>
         </div>
       </article>
       <div class="seccion-cabecera inicio-movimientos">
@@ -386,12 +388,12 @@
 
       <article class="tarjeta presupuesto" id="tarjeta-presupuesto">
         <div class="presupuesto-cabeza">
-          <span class="etiqueta" id="presupuesto-titulo">Presupuesto</span>
+          <span class="etiqueta" id="presupuesto-titulo" data-traducir>Presupuesto</span>
           <button type="button" class="enlace" data-ir="ajustes-presupuesto">Editar</button>
         </div>
-        <strong id="presupuesto-valor"></strong>
+        <strong id="presupuesto-valor" data-traducir></strong>
         <div class="barra"><span id="presupuesto-barra"></span></div>
-        <span id="presupuesto-nota" class="nota"></span>
+        <span id="presupuesto-nota" data-traducir class="nota"></span>
         <button type="button" class="mini" data-plan-nova>Pídele un plan a NOVA</button>
       </article>
 
@@ -420,16 +422,16 @@
 
       <template id="no-gastar-formulario">
         <form class="formulario">
-          <label for="no-gastar-categoria">¿En qué quieres NO gastar?</label>
+          <label data-traducir for="no-gastar-categoria">¿En qué quieres NO gastar?</label>
           <select id="no-gastar-categoria" required></select>
-          <label for="no-gastar-dias">¿Cuántos días?</label>
-          <select id="no-gastar-dias">
+          <label data-traducir for="no-gastar-dias">¿Cuántos días?</label>
+          <select data-traducir id="no-gastar-dias">
             <option value="3">3 días</option>
             <option value="7">7 días</option>
             <option value="14">14 días</option>
             <option value="30">30 días</option>
           </select>
-          <button type="submit" id="no-gastar-empezar" class="primario">Empezar reto</button>
+          <button data-traducir type="submit" id="no-gastar-empezar" class="primario">Empezar reto</button>
         </form>
       </template>
       <div id="widgets-inicio" class="widgets"></div>
@@ -693,8 +695,10 @@
       <h1 class="titulo-vista sr">Configuración</h1>
       <article class="tarjeta perfil-tarjeta">
         <span class="avatar grande" id="perfil-avatar"></span>
-        <div class="mov-texto"><strong id="perfil-email"></strong><span class="chip ia">Todo gratis · sin anuncios</span></div>
+        <div class="mov-texto"><strong id="perfil-email" data-no-traducir></strong><span class="chip ia">Todo gratis · sin anuncios</span></div>
       </article>
+      <div class="tarjeta idioma-ajustes"><strong>Idioma / Language</strong><div id="bienv-idioma-ajustes" class="idioma-selector" role="group" aria-label="Idioma"><button type="button" data-idioma="es" aria-label="Español" aria-pressed="true">ES</button><button type="button" data-idioma="en" aria-label="Inglés" aria-pressed="false">EN</button><button type="button" data-idioma="pt" aria-label="Portugués" aria-pressed="false">PT</button><button type="button" data-idioma="fr" aria-label="Francés" aria-pressed="false">FR</button></div></div>
+      <button type="button" id="bienv-ver-ajustes" class="repaso-acceso">Ver el recorrido de bienvenida</button>
       <button id="btn-repaso" type="button" class="repaso-acceso">Ver el resumen del mes pasado</button>
       <button type="button" id="btn-dueno" class="tarjeta boton-dueno" hidden>
         <span class="dueno-corona" aria-hidden="true">👑</span>
@@ -2083,7 +2087,59 @@
   </div>
 </div>
 
-<section id="novedades" class="novedades" role="dialog" aria-modal="true" aria-labelledby="nov-titulo" hidden>
+<section id="bienvenida" class="repaso" role="dialog" aria-modal="true" aria-labelledby="bienv-titulo" data-traducir hidden>
+  <div class="repaso-marco">
+    <div class="bienv-cabecera">
+      <button type="button" id="bienv-saltar" class="enlace">Saltar</button>
+      <div id="bienv-idioma" class="idioma-selector" role="group" aria-label="Idioma"><button type="button" data-idioma="es" aria-label="Español" aria-pressed="true">ES</button><button type="button" data-idioma="en" aria-label="Inglés" aria-pressed="false">EN</button><button type="button" data-idioma="pt" aria-label="Portugués" aria-pressed="false">PT</button><button type="button" data-idioma="fr" aria-label="Francés" aria-pressed="false">FR</button></div>
+    </div>
+    <div id="bienv-progreso" class="repaso-progreso" role="progressbar" aria-label="Progreso del recorrido" aria-valuemin="0"></div>
+    <p id="bienv-contador" data-no-traducir class="nota centro"></p>
+    <div id="bienv-cuerpo" class="repaso-cuerpo">
+      <div class="repaso-contenido">
+        <div id="bienv-emoji" class="repaso-emoji" aria-hidden="true"></div>
+        <h2 id="bienv-titulo" tabindex="-1" aria-describedby="bienv-texto"></h2>
+        <p id="bienv-texto" class="repaso-texto"></p>
+        <ul id="bienv-puntos" class="bienv-puntos"></ul>
+        <p id="bienv-donde" class="nota"></p>
+      </div>
+    </div>
+    <div class="repaso-acciones">
+      <button type="button" id="bienv-atras" hidden>Atrás</button>
+      <button type="button" id="bienv-siguiente" class="primario">Siguiente</button>
+    </div>
+  </div>
+</section>
+
+<section id="categorias-inicio" class="repaso" role="dialog" aria-modal="true" aria-labelledby="catini-titulo" data-traducir hidden>
+  <div class="repaso-marco">
+    <div class="bienv-cabecera">
+      <button type="button" class="enlace" id="catini-saltar">Saltar</button>
+      <div id="catini-idioma" class="idioma-selector" role="group" aria-label="Idioma"><button type="button" data-idioma="es" aria-label="Español" aria-pressed="true">ES</button><button type="button" data-idioma="en" aria-label="Inglés" aria-pressed="false">EN</button><button type="button" data-idioma="pt" aria-label="Portugués" aria-pressed="false">PT</button><button type="button" data-idioma="fr" aria-label="Francés" aria-pressed="false">FR</button></div>
+    </div>
+    <h2 id="catini-titulo" tabindex="-1">Tus categorías</h2>
+    <p class="nota">Elige las que usarás. Siempre puedes cambiarlas después.</p>
+    <div class="catini-tipos" role="group" aria-label="Tipo de categoría">
+      <button type="button" id="catini-gasto" aria-pressed="true">Gastos</button>
+      <button type="button" id="catini-ingreso" aria-pressed="false">Ingresos</button>
+    </div>
+    <div class="catini-cuerpo">
+      <div id="catini-lista" class="catini-lista"></div>
+      <form id="catini-form" class="formulario" hidden>
+        <label for="catini-nombre">Nombre</label>
+        <input id="catini-nombre" maxlength="60" required>
+        <label for="catini-emoji">Emoji</label>
+        <input id="catini-emoji" maxlength="32" placeholder="🏷️">
+        <button type="submit">Agregar categoría</button>
+        <button type="button" class="enlace" id="catini-cancelar">Cancelar</button>
+      </form>
+    </div>
+    <p id="catini-mensaje" class="mensaje" role="status"></p>
+    <button type="button" id="catini-continuar" class="primario">Continuar</button>
+  </div>
+</section>
+
+<section id="novedades" data-traducir class="novedades" role="dialog" aria-modal="true" aria-labelledby="nov-titulo" hidden>
   <div class="nov-arriba"><span class="nov-chip">NOVEDAD</span><button type="button" class="icono-btn" id="nov-cerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="nov-cuerpo" class="nov-cuerpo"></div>
   <div id="nov-puntos" class="nov-puntos" aria-hidden="true"></div>
@@ -2098,19 +2154,19 @@
     <div id="repaso-cuerpo" class="repaso-cuerpo">
       <div class="repaso-contenido">
         <div id="repaso-emoji" class="repaso-emoji" aria-hidden="true"></div>
-        <h2 id="repaso-titulo" tabindex="-1" aria-describedby="repaso-valor repaso-texto"></h2>
-        <p id="repaso-valor" class="repaso-valor"></p>
-        <p id="repaso-texto" class="repaso-texto"></p>
-        <div id="repaso-grafico"></div>
+        <h2 id="repaso-titulo" data-traducir tabindex="-1" aria-describedby="repaso-valor repaso-texto"></h2>
+        <p id="repaso-valor" data-traducir class="repaso-valor"></p>
+        <p id="repaso-texto" data-traducir class="repaso-texto"></p>
+        <div id="repaso-grafico" data-no-traducir></div>
       </div>
     </div>
     <footer class="repaso-acciones">
       <button type="button" id="repaso-atras" hidden>Atrás</button>
-      <button type="button" class="primario" id="repaso-siguiente">Siguiente</button>
+      <button type="button" class="primario" id="repaso-siguiente" data-traducir>Siguiente</button>
     </footer>
   </div>
 </section>
-<div id="tutorial" class="bloqueo" hidden>
+<div id="tutorial" data-traducir class="bloqueo" hidden>
   <div class="bloqueo-caja">
     <div class="logo grande"><span>NOVA</span><svg class="chispa" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></div>
     <h2 id="tutorial-titulo"></h2>
@@ -2136,7 +2192,7 @@
 <div id="toast-error" class="anuncio-accesible" role="alert"></div>
 
 
-<p id="cargando" class="cargando">Cargando…</p>
+<p id="cargando" data-traducir class="cargando">Cargando…</p>
 
 <script src="config.js"></script>
 <script src="parser.js"></script>
@@ -2167,6 +2223,11 @@
 <script src="origen.js"></script>
 <script src="enlaces.js"></script>
 <script src="actualizacion.js"></script>
+<script src="idioma.js"></script>
+<script src="idioma-en.js"></script>
+<script src="idioma-pt.js"></script>
+<script src="idioma-fr.js"></script>
+<script src="bienvenida.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
