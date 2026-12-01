@@ -8,6 +8,10 @@ const MODELO = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
 const CATEGORIAS_BASE = ["Comida", "Transporte", "Hogar", "Suscripciones", "Entretenimiento", "Salud",
   "Compras", "Educación", "Otros gastos", "Salario", "Otros ingresos"];
 
+// Idioma que la persona eligió en la app (opcional): si viene, las respuestas salen en ese idioma. Sin él, todo funciona como antes.
+const IDIOMAS: Record<string, string> = { en: "inglés", pt: "portugués de Brasil", fr: "francés" };
+const idiomaDe = (v: unknown) => IDIOMAS[typeof v === "string" ? v : ""] || "";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -101,7 +105,7 @@ async function buscarWeb(clave: string, pregunta: string): Promise<{ texto: stri
 const marcasFuentes = (lista: Fuente[]) => lista.length ? "\n" + lista.map((f) => `[[FUENTE:${f.titulo}|${f.url}]]`).join("") : "";
 
 // "Pregúntale a NOVA": responde preguntas sobre las finanzas de la persona con el resumen que manda la app.
-async function conversar(clave: string, entrada: { pregunta?: string; historial?: { rol?: string; texto?: string }[]; contexto?: unknown; stream?: boolean; web?: boolean; imagen?: string; mime?: string }) {
+async function conversar(clave: string, entrada: { idioma?: string; pregunta?: string; historial?: { rol?: string; texto?: string }[]; contexto?: unknown; stream?: boolean; web?: boolean; imagen?: string; mime?: string }) {
   const imagen = typeof entrada.imagen === "string" ? entrada.imagen : "";
   if (imagen.length > 6_000_000) return responder(413, { error: "La foto es muy grande" });
   const mime = entrada.mime === "image/png" || entrada.mime === "image/webp" ? entrada.mime : "image/jpeg";
@@ -114,7 +118,7 @@ async function conversar(clave: string, entrada: { pregunta?: string; historial?
 
   const instrucciones = `Eres NOVA, un asistente de inteligencia artificial amigable que vive dentro de una app colombiana de finanzas personales.
 Puedes responder CUALQUIER pregunta sobre cualquier tema: dinero y finanzas, cocina, estudios, trabajo, tecnología, salud en general, trámites, redacción, traducciones, cuentas, ideas, consejos del día a día o simple conversación. Nunca digas que "solo hablas de finanzas".
-Responde en español de Colombia (o en el idioma en que te escriban), con calidez y claridad, sin tecnicismos innecesarios. Sé breve por defecto (unas 150 palabras) y extiéndete solo si la pregunta lo pide.
+${idiomaDe(entrada.idioma) ? `Responde SIEMPRE en ${idiomaDe(entrada.idioma)} (la persona eligió ese idioma en la app), aunque sus datos vengan en español,` : "Responde en español de Colombia (o en el idioma en que te escriban),"} con calidez y claridad, sin tecnicismos innecesarios. Sé breve por defecto (unas 150 palabras) y extiéndete solo si la pregunta lo pide.
 Si la persona manda una foto (un recibo, un producto, una factura, una captura), descríbela y responde sobre ella; si es un recibo o factura, di el total y el comercio y ofrece anotarlo como gasto.
 No uses Markdown (nada de asteriscos ni #); para listas usa guiones simples.
 Si te piden un cuadro o una tabla, o si una comparación se entiende mejor así, usa una tabla sencilla: una fila por línea, con | entre columnas y la primera fila como encabezado (sin la línea de guiones).
@@ -230,7 +234,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return responder(405, { error: "Usa POST" });
 
   let entrada: {
-    texto?: string; imagen?: string; mime?: string; categorias?: string[]; hoy?: string; tasas?: boolean;
+    idioma?: string; texto?: string; imagen?: string; mime?: string; categorias?: string[]; hoy?: string; tasas?: boolean;
     pregunta?: string; historial?: { rol?: string; texto?: string }[]; contexto?: unknown; varios?: boolean; stream?: boolean; productos?: boolean; web?: boolean;
   };
   try { entrada = await req.json(); } catch { return responder(400, { error: "JSON inválido" }); }
@@ -264,7 +268,7 @@ Deno.serve(async (req) => {
 Lee la foto de un recibo o factura y lista los productos o servicios comprados.
 Reglas:
 - Moneda: pesos colombianos (COP), sin decimales. En recibos "30.000" es treinta mil.
-- nombre: corto (máx. 40 caracteres), en español, con mayúscula inicial.
+- nombre: corto (máx. 40 caracteres), en ${idiomaDe(entrada.idioma) || "español"}, con mayúscula inicial.
 - cantidad: número (1 si no se ve).
 - valor: el valor total de esa línea (cantidad por precio), no el precio unitario.
 - comercio: el nombre del negocio. total: el total pagado.
@@ -309,7 +313,7 @@ Reglas:
 - En un recibo usa el TOTAL pagado (no subtotal, IVA, efectivo recibido ni cambio). La descripción es el nombre del negocio.
 - tipo: "ingreso" si recibió dinero (salario, le pagaron, vendió, le consignaron); si no, "gasto".
 - categoria: exactamente una de: ${categorias.join(", ")}.
-- descripcion: corta (máx. 40 caracteres), en español, con mayúscula inicial, sin el valor.
+- descripcion: corta (máx. 40 caracteres), en ${idiomaDe(entrada.idioma) || "español"}, con mayúscula inicial, sin el valor.
 - etiquetas: palabras que vengan con # en la frase (sin el #, en minúscula); si no hay, lista vacía.
 - dia: "hoy", "ayer" o "anteayer" según la frase; para recibos usa "hoy".
 - Si no hay un valor claro, monto = 0.
