@@ -63,6 +63,18 @@
     return t;
   }
 
+  // Lo que sobró de los periodos anteriores: ingresos menos gastos de todo lo anotado antes de que empiece este periodo.
+  // Nunca es negativo: una deuda de antes no se arrastra, el déficit del periodo se muestra aparte.
+  function arrastreAnterior(movs, r) {
+    if (!Array.isArray(movs) || !r || !(r.desde instanceof Date)) return 0;
+    var neto = 0;
+    movs.forEach(function (m) {
+      if (!m || m.estado === "pendiente" || !(new Date(m.fecha) < r.desde)) return;
+      neto += (m.tipo === "ingreso" ? 1 : -1) * num(m.monto);
+    });
+    return neto > 0 ? neto : 0;
+  }
+
   // Días seguidos registrando movimientos. Si hoy aún no hay, la racha cuenta desde ayer (todavía no se pierde).
   function racha(movs, ahora) {
     var dias = {};
@@ -1570,7 +1582,7 @@
     cuentasBajas: cuentasBajas, avisosLimite: avisosLimite, resumenMes: resumenMes, metaSugerida: metaSugerida,
     calorHoraDia: calorHoraDia, mayoresGastos: mayoresGastos, resumenSemana: resumenSemana, ultimoGasto: ultimoGasto,
     calendarioMes: calendarioMes, suscripciones: suscripciones, alcanza: alcanza, mesVsPromedio: mesVsPromedio, numeroLibertad: numeroLibertad,
-    desplazar: desplazar, nombrePeriodo: nombrePeriodo, nombreCorto: nombreCorto, enRango: enRango, totales: totales,
+    desplazar: desplazar, nombrePeriodo: nombrePeriodo, nombreCorto: nombreCorto, enRango: enRango, totales: totales, arrastreAnterior: arrastreAnterior,
     porCategoria: porCategoria, porEtiqueta: porEtiqueta, vistaRapida: vistaRapida, serie: serie, proyeccion: proyeccion,
     seguroParaGastar: seguroParaGastar, nombreDia: nombreDia, porDia: porDia, claveDia: claveDia, buscar: filtrarMovimientos, filtrarMovimientos: filtrarMovimientos,
     sinTildes: sinTildes, evaluar: evaluar, FRECUENCIAS: FRECUENCIAS, siguienteFecha: siguienteFecha,

@@ -1350,3 +1350,19 @@ test("los montos fraccionarios conservan el total redondeado de lo pagado y lo r
   assert.strictEqual(r.filas.reduce((s, f) => s + f.parte, 0), 1);
   assert.strictEqual(Object.values(r.saldos).reduce((s, v) => s + v, 0), 0);
 });
+
+test("arrastreAnterior: lo que sobró antes pasa al periodo nuevo", () => {
+  const rango = { desde: new Date(2026, 11, 1), hasta: new Date(2026, 12, 1) };
+  const movs = [m(5, 10, "ingreso", 2000000), m(10, 10, "gasto", 300000), m(20, 9, "gasto", 100000), m(2, 11, "gasto", 178000)];
+  assert.strictEqual(A.arrastreAnterior(movs, rango), 1600000); // lo de diciembre no cuenta
+});
+
+test("arrastreAnterior: nunca es negativo, ignora pendientes y entradas raras", () => {
+  const rango = { desde: new Date(2026, 11, 1), hasta: new Date(2026, 12, 1) };
+  assert.strictEqual(A.arrastreAnterior([m(5, 10, "gasto", 50000)], rango), 0);
+  assert.strictEqual(A.arrastreAnterior([m(5, 10, "ingreso", 90000, { estado: "pendiente" })], rango), 0);
+  assert.strictEqual(A.arrastreAnterior([], rango), 0);
+  assert.strictEqual(A.arrastreAnterior(null, rango), 0);
+  assert.strictEqual(A.arrastreAnterior([m(5, 10, "ingreso", 10)], null), 0);
+  assert.strictEqual(A.arrastreAnterior([m(5, 10, "ingreso", "x")], rango), 0);
+});

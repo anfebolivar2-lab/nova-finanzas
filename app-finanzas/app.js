@@ -871,15 +871,20 @@
     $("inicio-periodo").textContent = textoPeriodo;
     $("cabecera-periodo").textContent = textoPeriodo;
     var movs = A.enRango(datos.movimientos, rango), t = A.totales(movs);
-    $("saldo-total").textContent = ocultos ? "$ ••••" : (t.neto < 0 ? "−" : "") + pesos.format(Math.abs(t.neto));
-    var disponible = t.ingresos > 0 ? Math.max(0, Math.min(100, (t.neto / t.ingresos) * 100)) : 0;
+    // Lo que sobró de los periodos anteriores pasa al nuevo y va bajando con lo que gastas.
+    var arrastre = A.arrastreAnterior(datos.movimientos, rango), balance = arrastre + t.neto, base = arrastre + t.ingresos;
+    $("saldo-total").textContent = ocultos ? "$ ••••" : (balance < 0 ? "−" : "") + pesos.format(Math.abs(balance));
+    var notaArrastre = $("saldo-arrastre");
+    notaArrastre.hidden = !(arrastre > 0);
+    if (arrastre > 0) notaArrastre.textContent = ocultos ? "Incluye lo que te sobró antes" : "Incluye " + pesos.format(arrastre) + " que te sobraron antes";
+    var disponible = base > 0 ? Math.max(0, Math.min(100, (balance / base) * 100)) : 0;
     $("saldo-pct").textContent = Math.round(disponible) + "%";
     $("saldo-barra").style.width = disponible + "%";
     $("saldo-ingresos").textContent = ocultos ? "$ ••••" : "+" + pesos.format(t.ingresos);
     $("saldo-gastos").textContent = ocultos ? "$ ••••" : "−" + pesos.format(t.gastos);
     $("saldo-cuentas-valor").textContent = dinero(saldoTotal());
-    $("tarjeta-deficit").hidden = t.neto >= 0;
-    $("deficit-valor").textContent = ocultos ? "$ ••••" : "−" + pesos.format(Math.abs(t.neto));
+    $("tarjeta-deficit").hidden = balance >= 0;
+    $("deficit-valor").textContent = ocultos ? "$ ••••" : "−" + pesos.format(Math.abs(balance));
 
     pintarSeguro(); pintarPresupuesto(); pintarFrecuentes(); pintarMiniTarjetas(); pintarProyeccionPeriodo(movs, rango); pintarSugerencias(); pintarProximoPago(); pintarApartar(); actualizarWidget();
     $("btn-repetir-ultimo").hidden = !A.ultimoGasto(datos.movimientos);
@@ -896,9 +901,9 @@
     var p = datos.perfil, ciclo = cicloEfectivo(), rango = Periodos.periodo(ciclo);
     var gastado = gastadoEn(rango);
     var limite = num(p.presupuesto_monto);
-    if (!limite) { // sin presupuesto: lo que entró menos lo que salió en el periodo
+    if (!limite) { // sin presupuesto: lo que entró (y lo que sobró antes) menos lo que salió en el periodo
       var t = A.totales(A.enRango(datos.movimientos, rango));
-      return { limite: t.ingresos, gastado: t.gastos, rango: rango, conPresupuesto: false };
+      return { limite: t.ingresos + A.arrastreAnterior(datos.movimientos, rango), gastado: t.gastos, rango: rango, conPresupuesto: false };
     }
     return { limite: limite, gastado: gastado, rango: rango, conPresupuesto: true };
   }
