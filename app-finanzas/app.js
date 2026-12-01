@@ -739,6 +739,7 @@
       return m.cuenta_id !== c.id ? s : s + (m.tipo === "ingreso" ? num(m.monto) : -num(m.monto));
     }, num(c.saldo_inicial));
   }
+  function saldoInicialTotal() { return datos.cuentas.reduce(function (s, c) { return s + num(c.saldo_inicial); }, 0); }
   function saldoTotal() { return datos.cuentas.reduce(function (s, c) { return s + saldoCuenta(c); }, 0); }
   function gastadoEn(rango, categoriaId) {
     return datos.movimientos.reduce(function (s, m) {
@@ -872,7 +873,7 @@
     $("cabecera-periodo").textContent = textoPeriodo;
     var movs = A.enRango(datos.movimientos, rango), t = A.totales(movs);
     // Lo que sobró de los periodos anteriores pasa al nuevo y va bajando con lo que gastas.
-    var arrastre = A.arrastreAnterior(datos.movimientos, rango), balance = arrastre + t.neto, base = arrastre + t.ingresos;
+    var arrastre = A.arrastreAnterior(datos.movimientos, rango, saldoInicialTotal()), balance = arrastre + t.neto, base = arrastre + t.ingresos;
     $("saldo-total").textContent = ocultos ? "$ ••••" : (balance < 0 ? "−" : "") + pesos.format(Math.abs(balance));
     var notaArrastre = $("saldo-arrastre");
     notaArrastre.hidden = !(arrastre > 0);
@@ -903,7 +904,7 @@
     var limite = num(p.presupuesto_monto);
     if (!limite) { // sin presupuesto: lo que entró (y lo que sobró antes) menos lo que salió en el periodo
       var t = A.totales(A.enRango(datos.movimientos, rango));
-      return { limite: t.ingresos + A.arrastreAnterior(datos.movimientos, rango), gastado: t.gastos, rango: rango, conPresupuesto: false };
+      return { limite: t.ingresos + A.arrastreAnterior(datos.movimientos, rango, saldoInicialTotal()), gastado: t.gastos, rango: rango, conPresupuesto: false };
     }
     return { limite: limite, gastado: gastado, rango: rango, conPresupuesto: true };
   }

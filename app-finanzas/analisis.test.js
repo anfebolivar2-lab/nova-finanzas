@@ -1366,3 +1366,12 @@ test("arrastreAnterior: nunca es negativo, ignora pendientes y entradas raras", 
   assert.strictEqual(A.arrastreAnterior([m(5, 10, "ingreso", 10)], null), 0);
   assert.strictEqual(A.arrastreAnterior([m(5, 10, "ingreso", "x")], rango), 0);
 });
+
+test("arrastreAnterior: parte del saldo inicial de las cuentas", () => {
+  const rango = { desde: new Date(2026, 11, 1), hasta: new Date(2026, 12, 1) };
+  assert.strictEqual(A.arrastreAnterior([m(5, 10, "ingreso", 1000), m(6, 10, "gasto", 400)], rango, 500), 1100);
+  assert.strictEqual(A.arrastreAnterior([], rango, 700), 700);
+  assert.strictEqual(A.arrastreAnterior([m(5, 10, "gasto", 900)], rango, 500), 0);
+  assert.strictEqual(A.arrastreAnterior([], rango, -50), 0);
+  assert.strictEqual(A.arrastreAnterior([], rango, "x"), 0);
+});
