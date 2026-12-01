@@ -12,7 +12,7 @@
     return Object.prototype.hasOwnProperty.call(locales, codigo) ? codigo : "es";
   }
   function indice(texto) { return (texto.match(/^[^\s\d]+/) || [""])[0]; }
-  function escapar(texto) { return texto.replace(/[.*+^${}()|[\]\\]/g, "\\$&"); }
+  function escapar(texto) { return texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
   function agregar(idioma, entradas) {
     var dic = diccionarios.get(idioma) || Object.create(null);
     Object.assign(dic, entradas);
@@ -57,18 +57,23 @@
     var grupos = plantillas.get(idioma);
     if (!grupos) return texto;
     var primero = indice(texto), prefijos = primero ? [primero, ""] : [""];
+    var mejor, captura;
     for (var i = 0; i < prefijos.length; i++) {
       var grupo = grupos.get(prefijos[i]);
       if (!grupo) continue;
       for (var entrada of grupo) {
+        if (mejor && entrada[1].longitudFija <= mejor[1].longitudFija) break;
         var m = entrada[1].regex.exec(texto);
         if (!m) continue;
-        var valores = Object.create(null);
-        entrada[1].indices.forEach(function (n, j) { valores[n] = m[j + 1]; });
-        return t(entrada[0], idioma, valores);
+        mejor = entrada;
+        captura = m;
+        break;
       }
     }
-    return texto;
+    if (!mejor) return texto;
+    var valores = Object.create(null);
+    mejor[1].indices.forEach(function (n, j) { valores[n] = captura[j + 1]; });
+    return t(mejor[0], idioma, valores);
   }
 
   // La app inicializa el observador antes de cargar datos. Las vistas que renderizan

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import Idioma from "../app-finanzas/idioma.js";
 import { extraerTextos } from "./idioma-faltantes.mjs";
@@ -12,14 +12,14 @@ const atributos = new Set(["title", "placeholder", "aria-label", "alt", "label"]
 const campos = new Set([
   ...atributos, "textContent", "innerText", "innerHTML", "texto", "titulo", "nombre",
   "etiqueta", "descripcion", "mensaje", "detalle", "ayuda", "aviso", "error",
-  "textoVacio", "textoOk", "subtitulo", "head"
+  "textoVacio", "textoOk", "subtitulo", "head", "etq", "ph"
 ]);
 const llamadas = {
-  el: [2], toast: [0, 1], mensaje: [1], pintarMensaje: [1], pintarTexto: [1],
+  el: [2], mensajeInterfaz: [1], traducirInterfaz: [0], toast: [0, 1], mensaje: [1], pintarMensaje: [1], pintarTexto: [1],
   confirm: [0], alert: [0], prompt: [0, 1], Error: [0], insertAdjacentHTML: [1],
   createTextNode: [0], fillText: [0], text: [0], compartirTexto: [0, 1],
   compartirEnlace: [0, 1], avisoExp: [0], filaPrueba: [1], filaAnalisis: [0, 1],
-  titulo: [1], texto: [1], label: [0], nota: [0], celda: [2], bloque: [0, 1],
+  titulo: [1], campoCalc: [0, 2], calculadora: [1], texto: [1], label: [0], nota: [0], celda: [2], bloque: [0, 1],
   secPortada: [1], seccion: [1], addWorksheet: [0], addRow: [0],
   botonHabito: [0], resultadoPagoTarjeta: [0, 2], alerta: [2]
 };
@@ -44,7 +44,8 @@ function tokenizar(codigo) {
     let valor = m[0];
     linea += (codigo.slice(anterior, m.index).match(/\n/g) || []).length;
     const lineaToken = linea;
-    const previo = tokens.at(-1)?.valor;
+    const ultimo = tokens.at(-1);
+    const previo = ultimo && ultimo.valor;
     if (valor === "/" && (!previo || /^[({\[,=:;!?]$/.test(previo) || ["return", "=>", "&&", "||"].includes(previo))) {
       regex.lastIndex = m.index;
       const literal = regex.exec(codigo);
@@ -69,7 +70,8 @@ function textoLiteral(token) {
     .replace(/\\(?:u\{([\da-f]+)\}|u([\da-f]{4})|x([\da-f]{2})|([\s\S]))/gi, (_, largo, unicode, hex, letra) => {
       const codigo = largo || unicode || hex;
       if (codigo) return String.fromCodePoint(Number.parseInt(codigo, 16));
-      return { n: "\n", r: "\r", t: "\t", "\n": "" }[letra] ?? letra;
+      const escape = { n: "\n", r: "\r", t: "\t", "\n": "" }[letra];
+      return escape === undefined ? letra : escape;
     });
 }
 
@@ -85,7 +87,7 @@ export function inventariarDinamicos(codigo, archivo) {
   const tokens = tokenizar(codigo);
   const resultados = new Map();
   const marcos = [{ abre: "", argumento: 0 }];
-  const valor = (indice) => tokens[indice]?.valor;
+  const valor = (indice) => tokens[indice] && tokens[indice].valor;
   for (const [i, token] of tokens.entries()) {
     const actual = token.valor, previo = valor(i - 1), siguiente = valor(i + 1);
     const marco = marcos.at(-1);
@@ -108,7 +110,7 @@ export function inventariarDinamicos(codigo, archivo) {
       marco.expresion = undefined;
     }
     if (actual === "=" || actual === "+=" || (actual === ":" && !token.cadena)) {
-      const campo = tokens[i - 1]?.cadena ? textoLiteral(tokens[i - 1]) : previo === "]" && tokens[i - 2]?.cadena
+      const campo = (tokens[i - 1] && tokens[i - 1].cadena) ? textoLiteral(tokens[i - 1]) : previo === "]" && (tokens[i - 2] && tokens[i - 2].cadena)
         ? textoLiteral(tokens[i - 2]) : previo;
       if (campos.has(campo) || catalogos.has(campo)) marco.expresion = campo;
       if (actual === "=" && !campos.has(campo) && !catalogos.has(campo)) marco.expresion = undefined;
@@ -127,7 +129,7 @@ export function inventariarDinamicos(codigo, archivo) {
       if (m.abre === "{") break;
       if (m.abre !== "(") continue;
       if (!m.nombre) continue;
-      if (m.nombre === "setAttribute" && m.argumento === 1 && tokens[m.inicio + 1]?.cadena
+      if (m.nombre === "setAttribute" && m.argumento === 1 && (tokens[m.inicio + 1] && tokens[m.inicio + 1].cadena)
           && atributos.has(textoLiteral(tokens[m.inicio + 1]))) origen = m.nombre;
       if (Object.prototype.hasOwnProperty.call(llamadas, m.nombre) && llamadas[m.nombre].includes(m.argumento)) origen = m.nombre;
       if (archivo === "consejos" && m.nombre === "add" && [2, 3].includes(m.argumento)) origen = m.nombre;
@@ -138,7 +140,10 @@ export function inventariarDinamicos(codigo, archivo) {
     // El conversor usa este código de error para control de flujo.
     if (origen === "Error" && literal === "tasas") continue;
     for (const texto of candidatos(literal)) {
-      const datos = resultados.get(texto) || { apariciones: 0, lineas: new Set(), usos: new Set() };
+      const datos = resultados.get(texto) || { apariciones: 0, lineas: new Set(), usos: new Set(), fragmentos: 0 };
+      const ramaParcial = (previo === "?" || previo === ":") &&
+        (siguiente === ":" || siguiente === ")") && (/^\s|\s$/.test(literal) || valor(i + 2) === "+");
+      if (previo === "+" || siguiente === "+" || ramaParcial) datos.fragmentos++;
       datos.apariciones++;
       datos.lineas.add(token.linea);
       datos.usos.add(origen);
@@ -149,27 +154,49 @@ export function inventariarDinamicos(codigo, archivo) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const carpeta = new URL("../app-finanzas/", import.meta.url);
+  for (const archivo of readdirSync(carpeta).filter((nombre) => /^idioma-(en|pt|fr)-(?:[3-9]|[1-9]\d+)\.js$/.test(nombre)).sort()) {
+    await import(new URL(archivo, carpeta).href);
+  }
   const claves = Object.fromEntries(idiomas.map((idioma) => [idioma, new Set(Idioma.claves(idioma))]));
+  const partesFijas = Object.fromEntries(idiomas.map((idioma) =>
+    [idioma, [...claves[idioma]].flatMap((clave) => clave.split(/\{\d+\}/)).filter(Boolean)]));
   const totales = new Map();
   const soloResumen = process.argv.includes("--resumen");
+  const tanda46 = process.argv.includes("--tanda-46");
+  const tramo46 = new Set(["app", "herramientas", "enlaces", "actualizacion", "recibo", "periodos", "inversiones"]);
+  const contarTraducido = (idioma, texto, datos) => claves[idioma].has(texto) ||
+    (texto.length > 1 && datos.apariciones === datos.fragmentos &&
+      partesFijas[idioma].some((parte) => parte.includes(texto)));
   for (const archivo of archivos) {
-    const codigo = readFileSync(new URL(`../app-finanzas/${archivo}.js`, import.meta.url), "utf8");
+    if (tanda46 && !tramo46.has(archivo)) continue;
+    let codigo = readFileSync(new URL(archivo + ".js", carpeta), "utf8");
+    if (tanda46 && archivo === "app") {
+      // En la revisión de partida, la línea 4500 abre esta lista de categorías.
+      const limite = codigo.indexOf('    cont.replaceChildren();', codigo.indexOf('  function pintarHojaCategoria()'));
+      if (limite < 0) throw new Error("No se encontró el final del tramo de la tanda 46.");
+      codigo = codigo.slice(0, limite);
+    }
     const textos = inventariarDinamicos(codigo, archivo);
     const estado = idiomas.map((idioma) => {
-      const traducidos = [...textos.keys()].filter((texto) => claves[idioma].has(texto)).length;
+      const traducidos = [...textos].filter(([texto, datos]) => contarTraducido(idioma, texto, datos)).length;
       return `${idioma.toUpperCase()} ${traducidos}/${textos.size - traducidos}`;
     }).join(" · ");
     console.log(`${archivo}.js · ${textos.size} candidatos · traducidos/faltantes · ${estado}`);
     for (const [texto, datos] of [...textos].sort(([a], [b]) => a.localeCompare(b, "es"))) {
-      const faltan = idiomas.filter((idioma) => !claves[idioma].has(texto));
-      if (faltan.length && texto.length > 3) totales.set(texto, (totales.get(texto) || 0) + datos.apariciones);
+      const faltan = idiomas.filter((idioma) => !contarTraducido(idioma, texto, datos));
+      if (faltan.length) {
+        const prioridad = [...datos.usos].some((uso) => /^(toast|mensaje|pintarMensaje|confirm|alert|prompt|compartir)/.test(uso)) ? 10 : 0;
+        totales.set(texto, (totales.get(texto) || 0) + datos.apariciones + prioridad);
+      }
       if (!soloResumen) {
         console.log(`  ${[...datos.lineas].join(",")} · ${[...datos.usos].join(", ")} · ${faltan.length ? "faltan " + faltan.join("/") : "traducido"} · ${JSON.stringify(texto)}`);
       }
     }
   }
-  console.log("\n30 candidatos pendientes con más apariciones");
-  for (const [texto, cantidad] of [...totales].sort(([a, n], [b, m]) => m - n || a.localeCompare(b, "es")).slice(0, 30)) {
-    console.log(`  ${cantidad} · ${JSON.stringify(texto)}`);
+  const cantidad = tanda46 ? 40 : 30;
+  console.log(`\n${totales.size} candidatos únicos pendientes. Primeros ${cantidad} por prioridad y apariciones:`);
+  for (const [texto] of [...totales].sort(([a, n], [b, m]) => m - n || b.length - a.length || a.localeCompare(b, "es")).slice(0, cantidad)) {
+    console.log(`  ${JSON.stringify(texto)}`);
   }
 }
