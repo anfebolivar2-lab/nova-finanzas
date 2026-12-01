@@ -4,6 +4,9 @@ import Idioma from "../app-finanzas/idioma.js";
 import "../app-finanzas/idioma-en.js";
 import "../app-finanzas/idioma-pt.js";
 import "../app-finanzas/idioma-fr.js";
+import "../app-finanzas/idioma-en-2.js";
+import "../app-finanzas/idioma-pt-2.js";
+import "../app-finanzas/idioma-fr-2.js";
 
 const entidades = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
 function decodificar(texto) {
@@ -20,13 +23,17 @@ function decodificar(texto) {
 export function extraerTextos(html) {
   const limpios = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
   const encontrados = new Set();
-  function incluir(texto) {
+  function incluir(texto, contexto) {
     texto = decodificar(texto).trim();
-    if (/\p{L}/u.test(texto) && !/^(NOVA|ES|EN|PT|FR|OPITA-DIGITAL)$/u.test(texto)) encontrados.add(texto);
+    if (/\p{L}/u.test(texto) && !/^(NOVA|ES|EN|PT|FR|OPITA-DIGITAL)$/u.test(texto)) {
+      encontrados.add(contexto ? texto + " [" + contexto + "]" : texto);
+    }
   }
+  let contexto;
   for (const token of limpios.matchAll(/<(?:[^>"']|"[^"]*"|'[^']*')+>|[^<]+/g)) {
     const texto = token[0];
-    if (!texto.startsWith("<")) { incluir(texto); continue; }
+    if (!texto.startsWith("<")) { incluir(texto, contexto); continue; }
+    contexto = texto.match(/\sdata-idioma-contexto="([^"]+)"/)?.[1];
     for (const attr of texto.matchAll(/\s(placeholder|aria-label|title|alt|value)=(?:"([^"]*)"|'([^']*)')/g)) {
       if (attr[1] === "value" && !/^<(?:button\b|input\b[^>]*type=["'](?:button|reset|submit)["'])/i.test(texto)) continue;
       incluir(attr[2] === undefined ? attr[3] : attr[2]);

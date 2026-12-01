@@ -79,7 +79,7 @@
     var originales = new WeakMap();
     var atributos = ["placeholder", "aria-label", "title", "alt", "value"];
     var excluir = "[data-no-traducir], script, style, [contenteditable]";
-    function aplicar(nodo, attr, valor, editable) {
+    function aplicar(nodo, attr, valor, editable, contexto) {
       if (valor == null) return;
       var datos = originales.get(nodo);
       var previo = datos && datos[attr];
@@ -90,7 +90,9 @@
       var original = previo && valor === previo.pintado ? previo.original : valor;
       var limpio = original.trim();
       if (!limpio) return;
-      var nuevo = original.replace(limpio, function () { return traducirTexto(limpio); });
+      var clave = contexto ? limpio + " [" + contexto + "]" : limpio;
+      var traduccion = traducirTexto(clave);
+      var nuevo = original.replace(limpio, function () { return traduccion === clave ? limpio : traduccion; });
       if (!datos) { datos = Object.create(null); originales.set(nodo, datos); }
       datos[attr] = { original: original, pintado: nuevo };
       if (valor === nuevo) return;
@@ -102,12 +104,13 @@
       if (!elemento || elemento.nodeType !== 1 || elemento.closest(excluir)) return;
       var editable = inicial || !opciones.protegerDinamicos || !!elemento.closest("[data-traducir]");
       if (nodo.nodeType === 3) {
-        if (!elemento.closest("textarea, input")) aplicar(nodo, "texto", nodo.data, editable);
+        if (!elemento.closest("textarea, input")) aplicar(nodo, "texto", nodo.data, editable, elemento.getAttribute("data-idioma-contexto"));
         return;
       }
+      var atributosEditables = editable || nodo.getAttribute("data-traducir-atributos") !== null;
       atributos.forEach(function (attr) {
         if (attr === "value" && !nodo.matches("button, input[type=button], input[type=submit], input[type=reset]")) return;
-        aplicar(nodo, attr, nodo.getAttribute(attr), editable);
+        aplicar(nodo, attr, nodo.getAttribute(attr), atributosEditables);
       });
       nodo.childNodes.forEach(function (hijo) { visitar(hijo, inicial); });
     }

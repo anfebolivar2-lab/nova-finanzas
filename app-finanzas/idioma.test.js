@@ -5,6 +5,7 @@ const Idioma = require("./idioma.js");
 const Bienvenida = require("./bienvenida.js");
 const Novedades = require("./novedades.js");
 for (const idioma of ["en", "pt", "fr"]) require("./idioma-" + idioma + ".js");
+for (const idioma of ["en", "pt", "fr"]) require("./idioma-" + idioma + "-2.js");
 
 test("detecta variantes regionales y usa español como respaldo", () => {
   const entradas = { "pt-BR": "pt", "fr-CA": "fr", "en-US": "en", de: "es" };
@@ -85,7 +86,11 @@ test("el observador conserva el original y protege texto marcado, campos y datos
   const etiqueta = nodo("span", { "aria-label": "Inicio" }, [titulo]);
   const entrada = nodo("textarea", { placeholder: "Inicio" }, [campo]);
   const dinamico = nodo("section", { "data-traducir": "" });
-  const body = nodo("body", {}, [etiqueta, nodo("div", { "data-no-traducir": "" }, [usuario]), entrada, dinamico]);
+  const moneda = nodo("button", { "data-traducir-atributos": "", "aria-label": "Moneda de origen: USD" });
+  const miercoles = texto("M");
+  const dia = nodo("span", { "data-idioma-contexto": "miércoles" }, [miercoles]);
+  const selector = nodo("select", { "data-traducir": "" });
+  const body = nodo("body", {}, [etiqueta, nodo("div", { "data-no-traducir": "" }, [usuario]), entrada, dinamico, moneda, dia, selector]);
   const doc = {
     body,
     defaultView: {
@@ -99,25 +104,100 @@ test("el observador conserva el original y protege texto marcado, campos y datos
   assert.equal(entrada.getAttribute("placeholder"), "Home");
   assert.equal(campo.data, "Inicio");
   assert.equal(usuario.data, "Inicio");
+  assert.equal(moneda.getAttribute("aria-label"), "Source currency: USD");
+  assert.equal(miercoles.data, "We");
   const nuevo = texto("Inicio"), dato = texto("Inicio");
   dinamico.childNodes.push(nuevo);
   nuevo.parentNode = nuevo.parentElement = dinamico;
   body.childNodes.push(dato);
   dato.parentNode = dato.parentElement = body;
-  notificar([{ type: "childList", addedNodes: [nuevo, dato] }]);
+  const textoOpcion = texto("Quincenal");
+  const opcion = nodo("option", { value: "quincenal" }, [textoOpcion]);
+  opcion.parentNode = opcion.parentElement = selector;
+  selector.childNodes.push(opcion);
+  moneda.setAttribute("aria-label", "Moneda de origen: EUR");
+  notificar([
+    { type: "childList", addedNodes: [nuevo, dato, opcion] },
+    { type: "attributes", target: moneda, attributeName: "aria-label" }
+  ]);
   assert.equal(cuadros.length, 1);
   cuadros.shift()();
   assert.equal(nuevo.data, "Home");
   assert.equal(dato.data, "Inicio");
+  assert.equal(moneda.getAttribute("aria-label"), "Source currency: EUR");
+  assert.equal(textoOpcion.data, "Fortnightly");
+  assert.equal(opcion.getAttribute("value"), "quincenal");
   Idioma.elegir("fr");
   observador.actualizar();
   cuadros.shift()();
   assert.equal(titulo.data, " Accueil ");
   assert.equal(nuevo.data, "Accueil");
+  assert.equal(moneda.getAttribute("aria-label"), "Devise source : EUR");
+  assert.equal(miercoles.data, "Mer.");
   Idioma.elegir("es");
   observador.actualizar();
   cuadros.shift()();
   assert.equal(titulo.data, " Inicio ");
   assert.equal(nuevo.data, "Inicio");
   assert.equal(usuario.data, "Inicio");
+  assert.equal(moneda.getAttribute("aria-label"), "Moneda de origen: EUR");
+  assert.equal(miercoles.data, "M");
+  assert.equal(textoOpcion.data, "Quincenal");
+});
+
+test("las traducciones estáticas en inglés, portugués y francés están completas", async () => {
+  const { extraerTextos } = await import("../scripts/idioma-faltantes.mjs");
+  const html = readFileSync(require.resolve("./index.html"), "utf8");
+  const textos = extraerTextos(html.split(/<body\b[^>]*>/i).at(-1));
+  const iguales = new Set([
+    "Aa", "Ana, Pedro, Laura", "Android", "COP", "Didi, Uber…", "Excel",
+    "ExchangeRate-API", "IA", "Play Store", "Supabase", "Vercel",
+    "Emoji", "Freelance", "PDF", "PIN", "Play Protect", "XLS"
+  ]);
+  // La etapa 1 mantiene estas formas compartidas y el ejemplo que entiende el asistente.
+  const igualesEtapa1 = {
+    en: new Set(["gasté 20 mil en almuerzo"]),
+    pt: new Set([
+      "📍 NOVA IA", "Idioma", "Continuar", "Mercado", "Compras", "Transporte",
+      "Cancelar", "Entrar", "NOVA IA", "Buscar", "gasté 20 mil en almuerzo",
+      "Interpretar", "Repetir último gasto", "Editar", "✦ IA", "Principal",
+      "Entrando…", "Verificando…", "de"
+    ]),
+    fr: new Set([
+      "📍 NOVA IA", "APK Android", "Si", "NOVA IA", "Disponible",
+      "gasté 20 mil en almuerzo", "✦ IA", "Principal"
+    ])
+  };
+  const marcas = /\{\d+\}/g;
+  const simbolos = /\p{RGI_Emoji}|\p{Extended_Pictographic}|[›+✓→↗↘↻⇄⇅✦✕$€£¥₱%⋮]/gv;
+  for (const idioma of ["en", "pt", "fr"]) {
+    const claves = new Set(Idioma.claves(idioma));
+    const faltantes = textos.filter((texto) => !claves.has(texto));
+    assert.deepEqual(faltantes, [], idioma + " sin traducción:\n" + faltantes.join("\n"));
+    for (const clave of claves) {
+      const traduccion = Idioma.t(clave, idioma);
+      const mensaje = idioma + ": " + clave;
+      assert.ok(traduccion.trim(), mensaje);
+      if (!iguales.has(clave) && !igualesEtapa1[idioma].has(clave)) assert.notEqual(traduccion, clave, mensaje);
+      assert.deepEqual((traduccion.match(marcas) || []).sort(), (clave.match(marcas) || []).sort(), mensaje);
+      assert.deepEqual(traduccion.match(simbolos), clave.match(simbolos), mensaje);
+    }
+  }
+});
+
+test("el inventario dinámico encuentra literales de interfaz y conserva sus orígenes", async () => {
+  const { inventariarDinamicos } = await import("../scripts/idioma-dinamicos.mjs");
+  const codigo = [
+    '// toast("Comentario");',
+    'el("p", "clase", listo ? "Con saldo" : "Sin saldo");',
+    'boton.setAttribute("aria-label", "Editar movimiento");',
+    'campo.placeholder = "Escribe un valor";',
+    'mensaje("formulario", "Revisa el valor", true);',
+    'toast("Sin saldo");',
+    'const CICLOS = { mensual: "Mensual", anual: "Anual" };'
+  ].join("\n");
+  const textos = inventariarDinamicos(codigo, "app");
+  assert.deepEqual([...textos.keys()], ["Con saldo", "Sin saldo", "Editar movimiento", "Escribe un valor", "Revisa el valor", "Mensual", "Anual"]);
+  assert.equal(textos.get("Sin saldo").apariciones, 2);
+  assert.deepEqual([...textos.get("Sin saldo").lineas], [2, 6]);
 });
