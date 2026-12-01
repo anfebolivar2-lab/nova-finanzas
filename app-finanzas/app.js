@@ -847,6 +847,56 @@
   // ---------- Inicio ----------
   function rangoInicio() { return A.desplazar(cicloEfectivo(), new Date(), desfaseInicio); }
 
+  function clavePeriodoCuadre(ciclo, rango) {
+    var dia = A.claveDia(rango.desde);
+    return ciclo === "mensual" ? dia.slice(0, 7) : dia;
+  }
+
+  function prestamosPorRevisar() {
+    return fuente.demo ? [] : NovaHerramientas.prestamosSinDeuda(datos.movimientos, datos.deudas, datos.abonos);
+  }
+
+  function pintarAvisosSaldo(ciclo, rango) {
+    var cuadre = $("cuadre-aviso"), prestamos = $("prestamos-aviso");
+    cuadre.hidden = prestamos.hidden = true;
+    if (fuente.demo || desfaseInicio !== 0) return;
+
+    var limite = new Date(rango.desde);
+    limite.setDate(limite.getDate() + 7);
+    if (datos.movimientos.length && new Date() < limite &&
+        leerLocal(claveComodidad("cuadre-revisado-" + ciclo), "") !== clavePeriodoCuadre(ciclo, rango)) {
+      $("cuadre-aviso-texto").textContent = "Empezó un periodo nuevo. NOVA tiene anotado " + dinero(saldoTotal()) +
+        " en tus cuentas. Compáralo con lo que dice tu banco: si no es igual, toca «Cuadrar».";
+      cuadre.hidden = false;
+    }
+
+    var lista = prestamosPorRevisar();
+    if (!lista.length) return;
+    var ocultados = leerLocal(claveComodidad("prestamos-ocultados"), null);
+    if (ocultados) {
+      var ids = NovaHerramientas.idsPrestamosSinDeuda(datos.movimientos, datos.deudas, datos.abonos);
+      var yaVistos = new Set(ocultados.ids);
+      if (ids.length <= ocultados.cantidad && ids.every(function (id) { return yaVistos.has(id); })) return;
+    }
+    var total = lista.reduce(function (suma, m) { return suma + num(m.monto); }, 0);
+    $("prestamos-aviso-texto").textContent = "Tienes " + lista.length + " movimientos que parecen préstamos y no están en Deudas (por " +
+      dinero(total) + " en total). Registrarlos hace que el saldo y lo que debes o te deben queden bien.";
+    prestamos.hidden = false;
+  }
+
+  $("cuadre-aviso-ok").addEventListener("click", function () {
+    var ciclo = cicloEfectivo();
+    if (guardarLocal(claveComodidad("cuadre-revisado-" + ciclo), clavePeriodoCuadre(ciclo, rangoInicio()))) {
+      $("cuadre-aviso").hidden = true;
+    } else toast("No se pudo guardar en este teléfono");
+  });
+  $("prestamos-aviso-ocultar").addEventListener("click", function () {
+    var ids = NovaHerramientas.idsPrestamosSinDeuda(datos.movimientos, datos.deudas, datos.abonos);
+    if (guardarLocal(claveComodidad("prestamos-ocultados"), { cantidad: ids.length, ids: ids })) {
+      $("prestamos-aviso").hidden = true;
+    } else toast("No se pudo guardar en este teléfono");
+  });
+
   // Widget de la pantalla de inicio (Android): se guardan el saldo y lo que se puede gastar hoy en un lugar que el widget lee.
   var ultimoWidget = "";
   function actualizarWidget() {
@@ -886,6 +936,7 @@
     $("saldo-cuentas-valor").textContent = dinero(saldoTotal());
     $("tarjeta-deficit").hidden = balance >= 0;
     $("deficit-valor").textContent = ocultos ? "$ ••••" : "−" + pesos.format(Math.abs(balance));
+    pintarAvisosSaldo(ciclo, rango);
 
     pintarSeguro(); pintarPresupuesto(); pintarFrecuentes(); pintarMiniTarjetas(); pintarProyeccionPeriodo(movs, rango); pintarSugerencias(); pintarProximoPago(); pintarApartar(); actualizarWidget();
     $("btn-repetir-ultimo").hidden = !A.ultimoGasto(datos.movimientos);
@@ -5111,9 +5162,22 @@
     t.classList.toggle("alerta", vencidas.length > 0);
   }
   $("tarjeta-deudas").addEventListener("click", function () { ir("planes"); });
+  function irADeudas() {
+    ir("planes", true);
+    var boton = $("btn-nueva-deuda");
+    boton.focus({ preventScroll: true });
+    boton.parentElement.scrollIntoView({ block: "center" });
+  }
+  $("prestamos-aviso-ir").addEventListener("click", irADeudas);
+
   function pintarDeudas() {
     var r = resumenDeDeudas(), ul = $("lista-deudas"), caja = $("deudas-resumen");
     pintarDeudasInicio(r);
+    var prestamos = prestamosPorRevisar().slice(0, 5), nota = $("deudas-prestamos-nota");
+    nota.hidden = !prestamos.length;
+    nota.textContent = prestamos.length ? "Estos movimientos parecen préstamos: " + prestamos.map(function (m) {
+      return m.descripcion + " · " + dinero(num(m.monto));
+    }).join(" / ") : "";
     ul.replaceChildren();
     caja.hidden = !datos.deudas.length;
     caja.replaceChildren();
@@ -6041,8 +6105,8 @@
   var PRINCIPALES = ["inicio", "planes", "ia", "analisis", "buscar", "ajustes"];
   var TITULOS_CABECERA = { planes: "Planes", ia: "NOVA IA", analisis: "Análisis", buscar: "Buscar", ajustes: "Más" };
   var PESTANAS_OCULTAS_SENCILLO = ["planes", "ia", "analisis"];
-  function ir(vista) {
-    if (document.documentElement.classList.contains("sencillo") && PESTANAS_OCULTAS_SENCILLO.indexOf(vista) >= 0) vista = "inicio";
+  function ir(vista, accesoDeudas) {
+    if (!accesoDeudas && document.documentElement.classList.contains("sencillo") && PESTANAS_OCULTAS_SENCILLO.indexOf(vista) >= 0) vista = "inicio";
     if (vista === "ajustes-invitar" && (!fuente || fuente.demo)) vista = "ajustes";
     if (fuente && enEspacioAjeno() && (vista === "ajustes-presupuesto" || vista === "ajustes-categorias")) vista = "ajustes";
     document.querySelectorAll(".vista").forEach(function (v) { v.hidden = v.dataset.vista !== vista; });
@@ -7763,6 +7827,7 @@
       .then(function () { b.disabled = false; });
   });
   $("btn-cuadrar").addEventListener("click", function () { abrirCuadrar(datos.cuentas[0] && datos.cuentas[0].id); });
+  $("cuadre-aviso-ir").addEventListener("click", function () { abrirCuadrar(datos.cuentas[0] && datos.cuentas[0].id); });
   $("saldo-cuentas").addEventListener("click", function () { abrirCuadrar(datos.cuentas[0] && datos.cuentas[0].id); });
   document.querySelector(".saldo-titulo").addEventListener("click", function () { $("saldo-cuentas").click(); });
 
@@ -11318,7 +11383,7 @@
       if (id === consulta) terminar(r);
     });
     function terminar(r) {
-      if (!r.ok) { mensaje("rapido-mensaje", r.error, true); $("vista-previa").hidden = true; bancoEnCurso = null; return; }
+      if (!r.ok) { mensaje("rapido-mensaje", r.error, true); cerrarPrevia(); bancoEnCurso = null; return; }
       mensaje("rapido-mensaje", "");
       // Viene de un aviso del banco: se guarda con la fecha del aviso y en la cuenta de ese banco.
       if (bancoEnCurso && bancoEnCurso.frase === texto) { r.fecha = bancoEnCurso.fecha; r.cuentaId = bancoEnCurso.cuentaId; r.origenBanco = bancoEnCurso.origen; }
@@ -11356,6 +11421,7 @@
       });
     }
     $("previa-desc").textContent = r.descripcion;
+    $("previa-prestamo").hidden = fuente.demo || !NovaHerramientas.pareceUnPrestamo(r.descripcion);
     $("previa-origen").hidden = !r.origenBanco;
     $("previa-origen").textContent = r.origenBanco || "";
     var tags = $("previa-etiquetas");
@@ -11367,7 +11433,21 @@
     $("btn-guardar").focus();
   }
 
-  $("btn-cancelar").addEventListener("click", function () { pendiente = null; $("vista-previa").hidden = true; });
+  function cerrarPrevia() {
+    pendiente = null;
+    $("vista-previa").hidden = true;
+    $("previa-prestamo").hidden = true;
+  }
+  $("btn-cancelar").addEventListener("click", cerrarPrevia);
+  $("previa-prestamo-ir").addEventListener("click", function () {
+    consulta++;
+    cerrarPrevia();
+    irADeudas();
+  });
+  $("entrada-rapida").addEventListener("input", function () {
+    $("previa-prestamo").hidden = !pendiente || fuente.demo ||
+      !NovaHerramientas.pareceUnPrestamo(pendiente.descripcion) || !NovaHerramientas.pareceUnPrestamo(this.value);
+  });
 
   // Pide la ubicación actual; si no se puede, sigue sin ella.
   function ubicacionActual() {
@@ -11421,8 +11501,7 @@
     guardarRegistro(pendiente, $("previa-categoria").value, $("previa-frecuente").checked, $("entrada-rapida").value.trim())
       .then(function (ok) {
         if (!ok) return;
-        pendiente = null;
-        $("vista-previa").hidden = true;
+        cerrarPrevia();
         $("entrada-rapida").value = "";
       }).finally(function () { btn.disabled = false; });
   });

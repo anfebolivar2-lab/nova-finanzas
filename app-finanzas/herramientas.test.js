@@ -3,7 +3,40 @@ const assert = require("node:assert/strict");
 const { simular, actualizarNotas, enNoMolestar, horaAviso, referenciaAvisos, gastoAltoDelDia,
   fechaDeMeta, alcanzaDeseo, gastosHormigaTop, repartirGasto, repartoSugerido,
   categoriaSugeridaPorComercio, cuotasVsIngresos, estadoRetoNoGastar, promedioDiarioCategoria,
-  widgetsVisiblesSencillo, preguntaComparacion } = require("./herramientas");
+  widgetsVisiblesSencillo, preguntaComparacion, pareceUnPrestamo, prestamosSinDeuda, idsPrestamosSinDeuda } = require("./herramientas");
+
+test("reconoce préstamos y deudas con o sin tildes y mayúsculas", function () {
+  ["Préstamo de Suegro", "prestamo", "PRESTÉ", "presto", "me prestó", "le presté", "deuda",
+    "fiado", "fié", "me debe", "le debo", "Pago del préstamo del banco"].forEach(function (texto) {
+    assert.equal(pareceUnPrestamo(texto), true, texto);
+  });
+  [null, 42, undefined, "", "  ", "prestigio", "presupuesto", "me debería llamar"].forEach(function (texto) {
+    assert.equal(pareceUnPrestamo(texto), false, String(texto));
+  });
+});
+
+test("busca préstamos sin contar los ligados a una deuda o abono ni las transferencias", function () {
+  var anterior = { id: 1, descripcion: "Préstamo anterior", tipo: "ingreso", monto: 50000, fecha: "2026-11-01" };
+  var reciente = { id: 2, descripcion: "Le presté", tipo: "gasto", monto: 80000, fecha: "2026-11-06" };
+  var movimientos = [anterior, { id: 3, descripcion: "Deuda" }, reciente,
+    { id: 4, descripcion: "Me prestó" }, { id: 5, descripcion: "Préstamo", transferencia: "traslado" },
+    { id: 6, descripcion: "Presupuesto" }];
+  assert.deepEqual(prestamosSinDeuda(movimientos, [{ movimiento_id: 3 }], [{ movimiento_id: 4 }]), [reciente, anterior]);
+  assert.deepEqual(prestamosSinDeuda(undefined, undefined, undefined), []);
+  assert.deepEqual(prestamosSinDeuda([anterior], undefined, undefined), [anterior]);
+});
+
+test("muestra los 20 préstamos más recientes y conserva todos sus ids para detectar nuevos", function () {
+  var movimientos = Array.from({ length: 25 }, function (_, i) {
+    return { id: i + 1, descripcion: "Fiado", tipo: "gasto", monto: 1000,
+      fecha: "2026-11-" + String(i + 1).padStart(2, "0"), cuenta_id: 1, transferencia: "" };
+  });
+  var lista = prestamosSinDeuda(movimientos);
+  assert.deepEqual(lista.map(function (m) { return m.id; }), Array.from({ length: 20 }, function (_, i) { return 25 - i; }));
+  assert.deepEqual(lista[0], { id: 25, descripcion: "Fiado", tipo: "gasto", monto: 1000, fecha: "2026-11-25" });
+  assert.deepEqual(idsPrestamosSinDeuda(movimientos), movimientos.map(function (m) { return m.id; }));
+  assert.equal(movimientos[0].id, 1);
+});
 
 var ahoraCuotas = new Date(2026, 10, 26, 12);
 var categoriasCuotas = [{ id: 1, nombre: "Deudas" }, { id: 2, nombre: "Mercado" }];

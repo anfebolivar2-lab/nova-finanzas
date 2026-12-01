@@ -1485,6 +1485,6 @@ html.sencillo #btn-mas {
   width: 52px; height: 52px; padding: 0;
 }
 html.sencillo .nav-inferior :is([data-ir="planes"], [data-ir="ia"], [data-ir="analisis"]),
-html.sencillo [data-vista="inicio"] > :not(.saldo, #tarjeta-seguro, #form-rapido, .inicio-movimientos, #lista-inicio, #widgets-inicio),
+html.sencillo [data-vista="inicio"] > :not(.saldo, #tarjeta-seguro, #form-rapido, .inicio-movimientos, #lista-inicio, #widgets-inicio, #cuadre-aviso, #prestamos-aviso),
 html.sencillo #form-rapido :is([data-abrir="hoja-mas"], #sugerencias-hora),
 html.sencillo #hoja-mas .opcion-ia { display: none; }
