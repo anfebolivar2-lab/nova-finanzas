@@ -870,14 +870,18 @@
       cuadre.hidden = false;
     }
 
-    var lista = prestamosPorRevisar(), ocultados = leerLocal(claveComodidad("prestamos-ocultados"), { cantidad: 0, ids: [] });
-    if (lista.length && (lista.length > ocultados.cantidad ||
-        lista.some(function (m) { return ocultados.ids.indexOf(m.id) < 0; }))) {
-      var total = lista.reduce(function (suma, m) { return suma + num(m.monto); }, 0);
-      $("prestamos-aviso-texto").textContent = "Tienes " + lista.length + " movimientos que parecen préstamos y no están en Deudas (por " +
-        dinero(total) + " en total). Registrarlos hace que el saldo y lo que debes o te deben queden bien.";
-      prestamos.hidden = false;
+    var lista = prestamosPorRevisar();
+    if (!lista.length) return;
+    var ocultados = leerLocal(claveComodidad("prestamos-ocultados"), null);
+    if (ocultados) {
+      var ids = NovaHerramientas.idsPrestamosSinDeuda(datos.movimientos, datos.deudas, datos.abonos);
+      var yaVistos = new Set(ocultados.ids);
+      if (ids.length <= ocultados.cantidad && ids.every(function (id) { return yaVistos.has(id); })) return;
     }
+    var total = lista.reduce(function (suma, m) { return suma + num(m.monto); }, 0);
+    $("prestamos-aviso-texto").textContent = "Tienes " + lista.length + " movimientos que parecen préstamos y no están en Deudas (por " +
+      dinero(total) + " en total). Registrarlos hace que el saldo y lo que debes o te deben queden bien.";
+    prestamos.hidden = false;
   }
 
   $("cuadre-aviso-ok").addEventListener("click", function () {
@@ -887,9 +891,8 @@
     } else toast("No se pudo guardar en este teléfono");
   });
   $("prestamos-aviso-ocultar").addEventListener("click", function () {
-    var lista = prestamosPorRevisar();
-    var ids = lista.map(function (m) { return m.id; });
-    if (guardarLocal(claveComodidad("prestamos-ocultados"), { cantidad: lista.length, ids: ids })) {
+    var ids = NovaHerramientas.idsPrestamosSinDeuda(datos.movimientos, datos.deudas, datos.abonos);
+    if (guardarLocal(claveComodidad("prestamos-ocultados"), { cantidad: ids.length, ids: ids })) {
       $("prestamos-aviso").hidden = true;
     } else toast("No se pudo guardar en este teléfono");
   });
@@ -5174,7 +5177,7 @@
     nota.hidden = !prestamos.length;
     nota.textContent = prestamos.length ? "Estos movimientos parecen préstamos: " + prestamos.map(function (m) {
       return m.descripcion + " · " + dinero(num(m.monto));
-    }).join("; ") : "";
+    }).join(" / ") : "";
     ul.replaceChildren();
     caja.hidden = !datos.deudas.length;
     caja.replaceChildren();

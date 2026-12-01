@@ -297,21 +297,29 @@
     return /\b(?:prestamos?|preste|presto|deudas?|fiad[oa]s?|fie|me\s+debe(?:n)?|le\s+debo)\b/.test(Analisis.sinTildes(texto));
   }
 
-  function prestamosSinDeuda(movimientos, deudas, abonos) {
+  function filtrarPrestamosSinDeuda(movimientos, deudas, abonos) {
     var ligados = new Set();
     (deudas || []).concat(abonos || []).forEach(function (fila) {
       if (fila && fila.movimiento_id != null) ligados.add(fila.movimiento_id);
     });
     return (movimientos || []).filter(function (m) {
       return m && !m.transferencia && !ligados.has(m.id) && pareceUnPrestamo(m.descripcion);
-    }).sort(function (a, b) {
+    });
+  }
+
+  function idsPrestamosSinDeuda(movimientos, deudas, abonos) {
+    return filtrarPrestamosSinDeuda(movimientos, deudas, abonos).map(function (m) { return m.id; });
+  }
+
+  function prestamosSinDeuda(movimientos, deudas, abonos) {
+    return filtrarPrestamosSinDeuda(movimientos, deudas, abonos).sort(function (a, b) {
       return new Date(b.fecha) - new Date(a.fecha);
     }).slice(0, 20).map(function (m) {
       return { id: m.id, descripcion: m.descripcion, tipo: m.tipo, monto: m.monto, fecha: m.fecha };
     });
   }
 
-  var api = { pareceUnPrestamo: pareceUnPrestamo, prestamosSinDeuda: prestamosSinDeuda,
+  var api = { pareceUnPrestamo: pareceUnPrestamo, prestamosSinDeuda: prestamosSinDeuda, idsPrestamosSinDeuda: idsPrestamosSinDeuda,
     puedeOfrecerHuella: puedeOfrecerHuella, simular: simular, actualizarNotas: actualizarNotas, enNoMolestar: enNoMolestar, horaAviso: horaAviso,
     referenciaAvisos: referenciaAvisos, gastoAltoDelDia: gastoAltoDelDia, cuotasVsIngresos: cuotasVsIngresos, fechaDeMeta: fechaDeMeta,
     alcanzaDeseo: alcanzaDeseo, preguntaComparacion: preguntaComparacion, gastosHormigaTop: gastosHormigaTop, repartirGasto: repartirGasto,
