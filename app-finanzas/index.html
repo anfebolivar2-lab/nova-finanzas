@@ -695,6 +695,7 @@
         <span class="avatar grande" id="perfil-avatar"></span>
         <div class="mov-texto"><strong id="perfil-email"></strong><span class="chip ia">Todo gratis · sin anuncios</span></div>
       </article>
+      <button id="btn-repaso" type="button" class="repaso-acceso">Ver el resumen del mes pasado</button>
       <button type="button" id="btn-dueno" class="tarjeta boton-dueno" hidden>
         <span class="dueno-corona" aria-hidden="true">👑</span>
         <span><strong>Panel del dueño</strong><small>Cuánta gente tiene NOVA, quién la usa y qué funciones usan</small></span>
@@ -2088,6 +2089,27 @@
   <div id="nov-puntos" class="nov-puntos" aria-hidden="true"></div>
   <button type="button" class="primario nov-boton" id="nov-siguiente">Siguiente</button>
 </section>
+<section id="repaso" class="repaso" role="dialog" aria-modal="true" aria-labelledby="repaso-titulo" hidden>
+  <div class="repaso-marco">
+    <header class="repaso-arriba">
+      <div id="repaso-progreso" class="repaso-progreso" role="progressbar" aria-label="Diapositivas del resumen"></div>
+      <button type="button" class="icono-btn" id="repaso-cerrar" aria-label="Cerrar resumen">✕</button>
+    </header>
+    <div id="repaso-cuerpo" class="repaso-cuerpo">
+      <div class="repaso-contenido">
+        <div id="repaso-emoji" class="repaso-emoji" aria-hidden="true"></div>
+        <h2 id="repaso-titulo" tabindex="-1" aria-describedby="repaso-valor repaso-texto"></h2>
+        <p id="repaso-valor" class="repaso-valor"></p>
+        <p id="repaso-texto" class="repaso-texto"></p>
+        <div id="repaso-grafico"></div>
+      </div>
+    </div>
+    <footer class="repaso-acciones">
+      <button type="button" id="repaso-atras" hidden>Atrás</button>
+      <button type="button" class="primario" id="repaso-siguiente">Siguiente</button>
+    </footer>
+  </div>
+</section>
 <div id="tutorial" class="bloqueo" hidden>
   <div class="bloqueo-caja">
     <div class="logo grande"><span>NOVA</span><svg class="chispa" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></div>
@@ -2137,6 +2159,7 @@
 <script src="nube.js"></script>
 <script src="ota.js"></script>
 <script src="novedades.js"></script>
+<script src="repaso.js"></script>
 <script src="respaldo.js"></script>
 <script src="calculadoras.js"></script>
 <script src="inversiones.js"></script>

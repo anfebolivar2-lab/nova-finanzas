@@ -6166,6 +6166,8 @@
   function abrirCapa(id) {
     var c = $(id);
     if (pilaCapas.indexOf(id) >= 0) return;
+    ocultarNovedades();
+    cerrarRepaso(false);
     pilaCapas.push(id);
     registrarEvento("pantalla", id.replace(/^(pantalla|hoja)-/, ""));
     pilaFocos.push(document.activeElement);
@@ -6195,7 +6197,10 @@
       cerrarAyudaDueno();
       if ($("dueno-ficha").open) $("dueno-ficha").close();
     }
-    if (!pilaCapas.length) document.body.classList.remove("con-capa");
+    if (!pilaCapas.length) {
+      document.body.classList.remove("con-capa");
+      setTimeout(revisarHistoriasAlVolver, 0);
+    }
     if (foco && foco.isConnected && !foco.closest("[hidden], [inert]")) foco.focus({ preventScroll: true });
   }
   function cerrarCapa() { if (pilaCapas.length) history.back(); }
@@ -7717,15 +7722,19 @@
 
   // ---------- Novedades ----------
   // Al actualizar NOVA sale una vez una pantalla con lo nuevo. Quien recién empieza ve el tutorial y no esto.
-  // Para una próxima tanda de novedades: subir NOVEDADES_VERSION y cambiar las páginas.
+  // Cada actualización: subir VERSION y agregar una página en novedades.js.
   var NOVEDADES_VERSION = window.NovaNovedades.VERSION;
   var NOVEDADES = window.NovaNovedades.PAGINAS;
-  var paginaNovedad = 0;
+  var paginaNovedad = 0, focoNovedades = null;
   function novedadesSiHaceFalta() {
+    if (!fuente || fuente.demo || $("pantalla-app").hidden) return;
     if (leerLocal("nova-novedades", 0) >= NOVEDADES_VERSION) return;
     if (!leerLocal("nova-tutorial", false)) { guardarLocal("nova-novedades", NOVEDADES_VERSION); return; }   // es nuevo: ya ve el tutorial
-    if (!$("tutorial").hidden || !$("bloqueo").hidden) return;
+    if (!libreParaHistorias()) return;
+    focoNovedades = document.activeElement;
     paginaNovedad = 0; pintarNovedad(); $("novedades").hidden = false;
+    $("pantalla-app").inert = true;
+    $("nov-titulo").focus({ preventScroll: true });
   }
   function pintarNovedad() {
     var n = NOVEDADES[paginaNovedad], c = $("nov-cuerpo");
@@ -7735,7 +7744,7 @@
       n.iconos.forEach(function (x, i) { var s = el("span", null, x); s.style.background = ["#2ee06f", "#6d5bd0", "#f59e0b", "#1d7bf0"][i]; fila.append(s); });
       c.append(fila);
     }
-    var h = el("h2", null, n.titulo); h.id = "nov-titulo";
+    var h = el("h2", null, n.titulo); h.id = "nov-titulo"; h.tabIndex = -1;
     c.append(h, el("p", "nov-texto", n.texto));
     n.puntos.forEach(function (p) {
       var art = el("div", "nov-punto"), ic = el("span", "nov-ico", p[0]), txt = el("div");
@@ -7748,11 +7757,182 @@
     NOVEDADES.forEach(function (x, i) { puntos.append(el("i", i === paginaNovedad ? "activo" : null)); });
     $("nov-siguiente").textContent = paginaNovedad === NOVEDADES.length - 1 ? "Continuar" : "Siguiente";
   }
-  function cerrarNovedades() { $("novedades").hidden = true; guardarLocal("nova-novedades", NOVEDADES_VERSION); }
+  function ocultarNovedades() {
+    if ($("novedades").hidden) return;
+    $("novedades").hidden = true;
+    $("pantalla-app").inert = false;
+    restaurarFocoHistorias(focoNovedades);
+    focoNovedades = null;
+  }
+  function cerrarNovedades() {
+    ocultarNovedades();
+    guardarLocal("nova-novedades", NOVEDADES_VERSION);
+    repasoSiHaceFalta();
+  }
   $("nov-cerrar").addEventListener("click", cerrarNovedades);
   $("nov-siguiente").addEventListener("click", function () {
-    if (paginaNovedad < NOVEDADES.length - 1) { paginaNovedad++; pintarNovedad(); } else cerrarNovedades();
+    if (paginaNovedad < NOVEDADES.length - 1) { paginaNovedad++; pintarNovedad(); $("nov-titulo").focus({ preventScroll: true }); } else cerrarNovedades();
   });
+
+  // ---------- Tu mes en historias ----------
+  var Repaso = window.NovaRepaso;
+  var repasoAbierto = null;
+  function libreParaHistorias() {
+    return !document.hidden && $("bloqueo").hidden && $("tutorial").hidden &&
+      $("novedades").hidden && $("repaso").hidden && !pilaCapas.length &&
+      !document.querySelector("dialog[open]");
+  }
+  function repasoSiHaceFalta() {
+    if (!inicioListoParaGasto || !fuente || fuente.demo || !fuente.email || $("pantalla-app").hidden || !libreParaHistorias()) return;
+    abrirRepaso(false);
+  }
+  function abrirRepaso(manual) {
+    if (!Repaso || !fuente || !inicioListoParaGasto || !libreParaHistorias()) return;
+    var principal = todosLosDatos();
+    var movs = filasDeTodosLosEspacios("movimientos").filter(function (m) { return m.espacio_id == null; });
+    var categorias = (principal.categorias || []).filter(function (c) { return c.espacio_id == null; });
+    var hoy = new Date(), fecha = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+    var clave = fuente.demo ? null : claveComodidad("repaso");
+    var ultimo = manual ? "" : leerLocal(clave, "");
+    var mes = Repaso.mesPendienteDeRepaso(hoy, ultimo, movs);
+    var demoMesActual = manual && fuente.demo && !Repaso.resumenMes(movs, fecha.getFullYear(), fecha.getMonth()).cantidad;
+    if (demoMesActual && Repaso.resumenMes(movs, hoy.getFullYear(), hoy.getMonth()).cantidad) {
+      mes = { anio: hoy.getFullYear(), mes0: hoy.getMonth() };
+    }
+    if (!mes) {
+      if (manual) toast("Aún no hay suficiente para un resumen");
+      return;
+    }
+    var paginas = Repaso.diapositivas(movs, categorias, mes.anio, mes.mes0, { ocultos: ocultos, demoMesActual: demoMesActual });
+    repasoAbierto = {
+      paginas: paginas, indice: 0, clave: clave, mes: Repaso.clavesMes(new Date(mes.anio, mes.mes0, 1)),
+      foco: document.activeElement
+    };
+    $("pantalla-app").inert = true;
+    $("repaso").hidden = false;
+    pintarRepaso();
+  }
+
+  function graficoRepaso(pagina, cont) {
+    if (pagina.tipo === "tendencia") {
+      var barras = pagina.datos.barras;
+      var escala = Math.max.apply(null, barras.map(function (b) { return Math.abs(b.valor); })) || 1;
+      var lista = el("ul", "repaso-barras");
+      barras.forEach(function (b) {
+        var fila = el("li", b.actual ? "repaso-actual" : null);
+        if (b.actual) fila.setAttribute("aria-current", "true");
+        if (!ocultos) {
+          var pista = el("div", "repaso-eje");
+          pista.setAttribute("aria-hidden", "true");
+          var trazo = el("span", b.valor < 0 ? "repaso-bajo" : null);
+          trazo.style.setProperty("--repaso-altura", Math.abs(b.valor) / escala * 50 + "%");
+          pista.append(trazo);
+          fila.append(pista);
+        }
+        fila.append(el("strong", null, b.etiqueta), el("small", null, dineroEn(b.valor, "COP")));
+        lista.append(fila);
+      });
+      cont.append(lista);
+    }
+    if (pagina.tipo === "categorias") {
+      var categorias = el("ul", "repaso-categorias");
+      var filas = todosLosDatos().categorias || [];
+      pagina.datos.items.forEach(function (item) {
+        var fila = el("li");
+        var icono = el("span", "repaso-categoria-icono");
+        icono.setAttribute("aria-hidden", "true");
+        if (item.id == null) icono.textContent = item.emoji;
+        else {
+          var categoria = filas.find(function (c) { return c.id === item.id && c.espacio_id == null; });
+          pintarIcono(icono, categoria);
+        }
+        fila.append(icono, el("strong", null, item.nombre), el("span", "repaso-cifras", item.valor + " · " + item.porcentaje));
+        if (!ocultos) {
+          var pista = el("div", "repaso-pista"), trazo = el("span");
+          pista.setAttribute("aria-hidden", "true");
+          trazo.style.width = Math.min(100, Math.max(0, item.pct)) + "%";
+          pista.append(trazo);
+          fila.append(pista);
+        }
+        categorias.append(fila);
+      });
+      cont.append(categorias);
+    }
+  }
+
+  function pintarRepaso() {
+    var estado = repasoAbierto, pagina = estado.paginas[estado.indice];
+    $("repaso").dataset.tono = pagina.tono;
+    $("repaso").dataset.celebrar = String(pagina.tono === "bien");
+    $("repaso-emoji").textContent = pagina.emoji;
+    $("repaso-titulo").textContent = pagina.titulo;
+    $("repaso-valor").textContent = pagina.valor || "";
+    $("repaso-valor").hidden = !pagina.valor;
+    $("repaso-texto").textContent = pagina.texto;
+    var grafico = $("repaso-grafico");
+    grafico.replaceChildren();
+    graficoRepaso(pagina, grafico);
+    var progreso = $("repaso-progreso");
+    if (progreso.children.length !== estado.paginas.length) {
+      progreso.replaceChildren();
+      estado.paginas.forEach(function () { progreso.append(el("span")); });
+    }
+    Array.from(progreso.children).forEach(function (segmento, i) {
+      segmento.classList.toggle("repaso-visto", i <= estado.indice);
+      segmento.classList.toggle("repaso-actual", i === estado.indice);
+    });
+    progreso.setAttribute("aria-valuemin", "1");
+    progreso.setAttribute("aria-valuemax", String(estado.paginas.length));
+    progreso.setAttribute("aria-valuenow", String(estado.indice + 1));
+    progreso.setAttribute("aria-valuetext", "Diapositiva " + (estado.indice + 1) + " de " + estado.paginas.length);
+    $("repaso-atras").hidden = estado.indice === 0;
+    $("repaso-siguiente").textContent = pagina.datos.boton || "Siguiente";
+    $("repaso-cuerpo").scrollTop = 0;
+    $("repaso-titulo").focus({ preventScroll: true });
+  }
+
+  function cerrarRepaso(terminado) {
+    if (!repasoAbierto) return;
+    var estado = repasoAbierto;
+    repasoAbierto = null;
+    $("repaso").hidden = true;
+    $("repaso-grafico").replaceChildren();
+    $("pantalla-app").inert = false;
+    if (terminado && estado.clave) guardarLocal(estado.clave, estado.mes);
+    restaurarFocoHistorias(estado.foco);
+  }
+  $("btn-repaso").addEventListener("click", function () { abrirRepaso(true); });
+  $("repaso-cerrar").addEventListener("click", function () { cerrarRepaso(true); });
+  $("repaso-atras").addEventListener("click", function () { repasoAbierto.indice--; pintarRepaso(); });
+  $("repaso-siguiente").addEventListener("click", function () {
+    if (repasoAbierto.indice === repasoAbierto.paginas.length - 1) cerrarRepaso(true);
+    else { repasoAbierto.indice++; pintarRepaso(); }
+  });
+
+  function restaurarFocoHistorias(foco) {
+    if (!foco || foco === document.body || !foco.isConnected || foco.closest("[hidden], [inert]")) {
+      foco = document.querySelector('[data-ir="' + enVista + '"][aria-label]');
+    }
+    if (foco && !foco.closest("[hidden], [inert]")) foco.focus({ preventScroll: true });
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (!$("bloqueo").hidden || e.isComposing || e.defaultPrevented) return;
+    var repaso = !$("repaso").hidden;
+    if (!repaso && $("novedades").hidden) return;
+    if (e.key === "Escape" && !e.repeat) {
+      e.preventDefault();
+      if (repaso) cerrarRepaso(true);
+      else cerrarNovedades();
+    }
+    if (e.key === "Tab") {
+      var botones = Array.from($(repaso ? "repaso" : "novedades").querySelectorAll("button:not([hidden])"));
+      var indice = botones.indexOf(document.activeElement);
+      e.preventDefault();
+      botones[(indice < 0 ? (e.shiftKey ? botones.length - 1 : 0) :
+        (indice + (e.shiftKey ? -1 : 1) + botones.length) % botones.length)].focus();
+    }
+  }, true);
 
   // ---------- Cuadrar el saldo ----------
   // La persona escribe cuánto tiene de verdad en una cuenta y NOVA le dice la diferencia con lo anotado. Puede anotar
@@ -8014,7 +8194,8 @@
       }
       gastoPendiente = false;
       $("tutorial").hidden = true;
-      $("novedades").hidden = true;
+      ocultarNovedades();
+      cerrarRepaso(false);
       var id = frecuentePendiente;
       frecuentePendiente = null;
       var frecuente = id && datos.frecuentes.find(function (f) { return String(f.id) === id; });
@@ -8041,7 +8222,10 @@
     var appAtajos = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
     if (appAtajos) {
       Promise.resolve(appAtajos.addListener("appUrlOpen", recibirEnlaceGasto)).catch(function () {});
-      Promise.resolve(appAtajos.addListener("resume", revisarPantallazo)).catch(function () {});
+      Promise.resolve(appAtajos.addListener("resume", function () {
+        revisarPantallazo();
+        revisarHistoriasAlVolver();
+      })).catch(function () {});
       if (appAtajos.getLaunchUrl) Promise.resolve(appAtajos.getLaunchUrl()).then(recibirEnlaceGasto).catch(function () {});
     }
   } catch (e) { /* el puente nativo puede no estar disponible */ }
@@ -8049,6 +8233,8 @@
     if (!document.hidden && fuente && !fuente.demo) {
       revisarBanco();
       revisarPantallazo();
+      revisarInactividad();
+      revisarHistoriasAlVolver();
     }
   });
 
@@ -8134,7 +8320,8 @@
     }
     fotoCompartida = null;
     $("tutorial").hidden = true;
-    $("novedades").hidden = true;
+    ocultarNovedades();
+    cerrarRepaso(false);
     var resultado = foto.resultado;
     if (!resultado || !resultado.r || !(resultado.r.monto > 0)) {
       abrirRegistro({ tipo: "gasto" });
@@ -12359,7 +12546,7 @@
       });
     }
     return Actualizacion.puedeRecargar({
-      capas: pilaCapas.length,
+      capas: pilaCapas.length + Number(!$("repaso").hidden || !$("novedades").hidden),
       bloqueada: !$("bloqueo").hidden,
       escribiendo: !!document.activeElement && document.activeElement.matches("input, textarea"),
       borrador: borrador || (enApp && !appVisible && !paraApk)
@@ -12467,11 +12654,24 @@
     $("pantalla-app").hidden = pantalla !== "app";
     document.body.classList.toggle("app-visible", pantalla === "app");
     ocultarSplash();
-    if (pantalla === "auth") medirCargaInicial();
+    if (pantalla === "auth") {
+      ocultarNovedades();
+      cerrarRepaso(false);
+      medirCargaInicial();
+    }
+  }
+
+  function revisarHistoriasAlVolver() {
+    if (!inicioListoParaGasto || !fuente || $("pantalla-app").hidden || !libreParaHistorias()) return;
+    tutorialSiHaceFalta();
+    novedadesSiHaceFalta();
+    repasoSiHaceFalta();
   }
 
   var persistenciaPedida = false;
   function entrar(nuevaFuente) {
+    ocultarNovedades();
+    cerrarRepaso(false);
     inicioListoParaGasto = false;
     reiniciarEventos();
     fuente = nuevaFuente;
@@ -12514,15 +12714,15 @@
       revisarInactividad();
       var abrirPanelDirecto = panelAlEntrar && soyDueno();
       pintarEstadoPapelera();
+      inicioListoParaGasto = true;
       if (abrirPanelDirecto) abrirPanelDueno();
-      else { tutorialSiHaceFalta(); novedadesSiHaceFalta(); }
+      else revisarHistoriasAlVolver();
       $("btn-dueno").hidden = !soyDueno(); marcarUso(); cargarAvisosNube(); cargarEncuestaNube(); cargarConfigNube();
       while (accionesPendientes.length) anotarTeclaRapida(accionesPendientes.shift());
       programarAvisos();
       if (!fuente.demo) revisarBanco(abrirPanelDirecto).then(function () { if (abrirBancoAlEntrar && !abrirPanelDirecto) { abrirBancoAlEntrar = false; abrirBanco(); } }).catch(function () { /* sin lista del banco */ });
       // Si salieron categorías nuevas del modo conductor (como "Cuota del vehículo"), se agregan solas.
       if (conductor()) asegurarCategoriasConductor().then(pintar).catch(function () { /* se intentará la próxima vez */ });
-      inicioListoParaGasto = true;
       abrirGastoPendiente();
       revisarPantallazo();
       reanudarDescargaApk();
@@ -12674,7 +12874,7 @@
   // ---------- Bloqueo con PIN (el PIN se guarda solo en este dispositivo, cifrado) ----------
   var PIN_CLAVE = "nova-pin", PIN2_CLAVE = "nova-pin2", pinModo = null, pinPrimero = "";
   var minutosBloqueo = leerLocal("nova-bloqueo-minutos", 5), ultimaActividad = Date.now(), timerBloqueo;
-  var contenidoBloqueado = document.querySelectorAll("#pantalla-app, .capa, .hoja-fondo, #tutorial, #novedades, #toast, .anuncio-accesible");
+  var contenidoBloqueado = document.querySelectorAll("#pantalla-app, .capa, .hoja-fondo, #tutorial, #novedades, #repaso, #toast, .anuncio-accesible");
   $("bloqueo-minutos").value = String(minutosBloqueo);
   $("bloqueo-minutos").addEventListener("change", function () {
     minutosBloqueo = Number(this.value);
@@ -12810,6 +13010,8 @@
     pinModo = modo; pinPrimero = "";
     bloqueoHuella = modo === "abrir" ? { fuente: fuente, intentado: false } : null;
     if (modo === "abrir") {
+      ocultarNovedades();
+      cerrarRepaso(false);
       contenidoBloqueado.forEach(function (c) { c.inert = true; });
     }
     var t = { crear: "Crea un PIN de 4 a 6 números", repetir: "Repite el PIN", abrir: "Escribe tu PIN", quitar: "Escribe tu PIN para quitarlo", crear2: "Crea tu PIN discreto (distinto al principal)", repetir2: "Repite el PIN discreto" };
@@ -12837,6 +13039,7 @@
     if (discreto && fuente) pintar();
     abrirGastoPendiente();
     revisarPantallazo();
+    revisarHistoriasAlVolver();
   }
   function confirmarPin() {
     var pin = $("bloqueo-pin").value.replace(/\D/g, "");
@@ -13240,7 +13443,11 @@
     $("tutorial-siguiente").textContent = pasoTutorial === PASOS_TUTORIAL.length - 1 ? "¡Empezar!" : "Siguiente";
     $("tutorial-saltar").hidden = pasoTutorial === PASOS_TUTORIAL.length - 1;
   }
-  function cerrarTutorial() { $("tutorial").hidden = true; guardarLocal("nova-tutorial", true); }
+  function cerrarTutorial() {
+    $("tutorial").hidden = true;
+    guardarLocal("nova-tutorial", true);
+    repasoSiHaceFalta();
+  }
   $("tutorial-siguiente").addEventListener("click", function () { if (pasoTutorial >= PASOS_TUTORIAL.length - 1) return cerrarTutorial(); pasoTutorial++; mostrarPasoTutorial(); });
   $("tutorial-saltar").addEventListener("click", cerrarTutorial);
   function tutorialSiHaceFalta() { if (leerLocal("nova-tutorial", false) || !$("bloqueo").hidden) return; pasoTutorial = 0; mostrarPasoTutorial(); $("tutorial").hidden = false; }
