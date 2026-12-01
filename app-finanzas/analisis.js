@@ -63,11 +63,12 @@
     return t;
   }
 
-  // Lo que sobró de los periodos anteriores: ingresos menos gastos de todo lo anotado antes de que empiece este periodo.
+  // Lo que sobró de los periodos anteriores: el saldo inicial de las cuentas más ingresos menos gastos de todo lo anotado antes de que empiece este periodo.
   // Nunca es negativo: una deuda de antes no se arrastra, el déficit del periodo se muestra aparte.
-  function arrastreAnterior(movs, r) {
+  // «base» es el saldo con el que empezaron las cuentas (la suma de sus saldos iniciales): así el balance parte de lo que de verdad hay.
+  function arrastreAnterior(movs, r, base) {
     if (!Array.isArray(movs) || !r || !(r.desde instanceof Date)) return 0;
-    var neto = 0;
+    var neto = num(base);
     movs.forEach(function (m) {
       if (!m || m.estado === "pendiente" || !(new Date(m.fecha) < r.desde)) return;
       neto += (m.tipo === "ingreso" ? 1 : -1) * num(m.monto);
