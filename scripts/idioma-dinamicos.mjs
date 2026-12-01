@@ -142,7 +142,9 @@ export function inventariarDinamicos(codigo, archivo) {
     for (const texto of candidatos(literal)) {
       const datos = resultados.get(texto) || { apariciones: 0, lineas: new Set(), usos: new Set(), fragmentos: 0 };
       const ramaParcial = (previo === "?" || previo === ":") &&
-        (siguiente === ":" || siguiente === ")") && (/^\s|\s$/.test(literal) || valor(i + 2) === "+");
+        (siguiente === ":" || siguiente === ")") &&
+        (/^\s|\s$/.test(literal) || valor(i + 2) === "+" ||
+          (marco.abre === "(" && valor(marco.inicio - 1) === "+"));
       if (previo === "+" || siguiente === "+" || ramaParcial) datos.fragmentos++;
       datos.apariciones++;
       datos.lineas.add(token.linea);
@@ -155,7 +157,10 @@ export function inventariarDinamicos(codigo, archivo) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const carpeta = new URL("../app-finanzas/", import.meta.url);
-  for (const archivo of readdirSync(carpeta).filter((nombre) => /^idioma-(en|pt|fr)-(?:[3-9]|[1-9]\d+)\.js$/.test(nombre)).sort()) {
+  const esDiccionario = /^idioma-(en|pt|fr)(?:-([1-9]\d*))?\.js$/;
+  const version = (nombre) => Number(nombre.match(esDiccionario)[2] || 1);
+  const diccionarios = readdirSync(carpeta).filter((nombre) => esDiccionario.test(nombre));
+  for (const archivo of diccionarios.sort((a, b) => version(a) - version(b))) {
     await import(new URL(archivo, carpeta).href);
   }
   const claves = Object.fromEntries(idiomas.map((idioma) => [idioma, new Set(Idioma.claves(idioma))]));
@@ -164,18 +169,33 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const totales = new Map();
   const soloResumen = process.argv.includes("--resumen");
   const tanda46 = process.argv.includes("--tanda-46");
+  const tanda47 = process.argv.includes("--tanda-47");
+  const tramo47 = new Set(["app", "analisis", "consejos", "informes", "calculadoras"]);
   const tramo46 = new Set(["app", "herramientas", "enlaces", "actualizacion", "recibo", "periodos", "inversiones"]);
   const contarTraducido = (idioma, texto, datos) => claves[idioma].has(texto) ||
     (texto.length > 1 && datos.apariciones === datos.fragmentos &&
       partesFijas[idioma].some((parte) => parte.includes(texto)));
   for (const archivo of archivos) {
     if (tanda46 && !tramo46.has(archivo)) continue;
+    if (tanda47 && !tramo47.has(archivo)) continue;
     let codigo = readFileSync(new URL(archivo + ".js", carpeta), "utf8");
     if (tanda46 && archivo === "app") {
       // En la revisión de partida, la línea 4500 abre esta lista de categorías.
       const limite = codigo.indexOf('    cont.replaceChildren();', codigo.indexOf('  function pintarHojaCategoria()'));
       if (limite < 0) throw new Error("No se encontró el final del tramo de la tanda 46.");
       codigo = codigo.slice(0, limite);
+    }
+    if (tanda47 && archivo === "app") {
+      const inicio = codigo.indexOf("      datos.limites = datos.limites.filter(function (l) { return l.categoria_id !== id; });");
+      const fin = codigo.indexOf("  function cargarEncuestaNube()", inicio);
+      if (inicio < 0 || fin < 0) throw new Error("No se encontraron los límites de la tanda 47.");
+      codigo = codigo.slice(0, inicio).replace(/[^\n]/g, "") + codigo.slice(inicio, fin);
+    }
+    if (tanda47 && archivo === "informes") {
+      const inicio = codigo.indexOf("  function estadoFinancieroMensual(");
+      const fin = codigo.indexOf("\n  function ", inicio + 1);
+      if (inicio < 0 || fin < 0) throw new Error("No se encontró el informe en pantalla.");
+      codigo = codigo.slice(0, inicio).replace(/[^\n]/g, "") + codigo.slice(inicio, fin);
     }
     const textos = inventariarDinamicos(codigo, archivo);
     const estado = idiomas.map((idioma) => {
@@ -194,8 +214,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }
     }
   }
-  const cantidad = tanda46 ? 40 : 30;
-  console.log(`\n${totales.size} candidatos únicos pendientes. Primeros ${cantidad} por prioridad y apariciones:`);
+  const cantidad = tanda46 || tanda47 ? 40 : 30;
+  console.log(`\n${totales.size} candidatos únicos pendientes. Primeros ${Math.min(cantidad, totales.size)} por prioridad y apariciones:`);
   for (const [texto] of [...totales].sort(([a, n], [b, m]) => m - n || b.length - a.length || a.localeCompare(b, "es")).slice(0, cantidad)) {
     console.log(`  ${JSON.stringify(texto)}`);
   }
