@@ -27,28 +27,30 @@
     return r;
   }
 
-  function nombrePeriodo(ciclo, r) {
+  function nombrePeriodo(ciclo, r, traducir) {
+    traducir = traducir || function (texto) { return texto; };
     var d = r.desde, ultimo = new Date(r.hasta.getTime() - 1), a = d.getFullYear();
     switch (ciclo) {
       case "semanal":
-        return d.getDate() + " " + MESES_CORTOS[d.getMonth()] + " – " + ultimo.getDate() + " " + MESES_CORTOS[ultimo.getMonth()] + " " + ultimo.getFullYear();
-      case "quincenal": return d.getDate() + "–" + ultimo.getDate() + " " + MESES_CORTOS[d.getMonth()] + " " + a;
-      case "trimestral": return "Trimestre " + (Math.floor(d.getMonth() / 3) + 1) + " · " + a;
-      case "semestral": return "Semestre " + (d.getMonth() < 6 ? 1 : 2) + " · " + a;
+        return d.getDate() + " " + traducir(MESES_CORTOS[d.getMonth()]) + " – " + ultimo.getDate() + " " + traducir(MESES_CORTOS[ultimo.getMonth()]) + " " + ultimo.getFullYear();
+      case "quincenal": return d.getDate() + "–" + ultimo.getDate() + " " + traducir(MESES_CORTOS[d.getMonth()]) + " " + a;
+      case "trimestral": return traducir("Trimestre " + (Math.floor(d.getMonth() / 3) + 1) + " · " + a);
+      case "semestral": return traducir("Semestre " + (d.getMonth() < 6 ? 1 : 2) + " · " + a);
       case "anual": return String(a);
-      default: return MESES[d.getMonth()] + " " + a;
+      default: return traducir(MESES[d.getMonth()] + " " + a);
     }
   }
 
   // Nombre corto para los ejes de los gráficos.
-  function nombreCorto(ciclo, r) {
+  function nombreCorto(ciclo, r, traducir) {
+    traducir = traducir || function (texto) { return texto; };
     var d = r.desde;
     switch (ciclo) {
-      case "semanal": case "quincenal": return d.getDate() + " " + MESES_CORTOS[d.getMonth()];
-      case "trimestral": return "T" + (Math.floor(d.getMonth() / 3) + 1);
-      case "semestral": return "S" + (d.getMonth() < 6 ? 1 : 2);
+      case "semanal": case "quincenal": return d.getDate() + " " + traducir(MESES_CORTOS[d.getMonth()]);
+      case "trimestral": return traducir("T" + (Math.floor(d.getMonth() / 3) + 1));
+      case "semestral": return traducir("S" + (d.getMonth() < 6 ? 1 : 2));
       case "anual": return String(d.getFullYear());
-      default: return MESES_CORTOS[d.getMonth()];
+      default: return traducir(MESES_CORTOS[d.getMonth()]);
     }
   }
 
@@ -321,19 +323,20 @@
     return filas;
   }
 
-  function mensajeRecordatorioDeuda(deuda, hoy) {
+  function mensajeRecordatorioDeuda(deuda, hoy, traducir) {
+    traducir = traducir || function (texto) { return texto; };
     if (deuda.tipo !== "me_deben" || !(deuda.falta > 0)) return "";
     var monto = new Intl.NumberFormat("es-CO", { style: "currency", currency: deuda.moneda || "COP", maximumFractionDigits: 2 }).format(deuda.falta);
-    var texto = "Hola " + deuda.persona + ", ¿cómo estás? Te envío un recordatorio del pago pendiente por " + monto + ".";
+    var texto = traducir("Hola " + deuda.persona + ", ¿cómo estás? Te envío un recordatorio del pago pendiente por " + monto + ".");
     var vence = deuda.vence && parteFecha(deuda.vence);
     if (vence && !isNaN(vence)) {
       var dias = Math.round((vence - parteFecha(hoy instanceof Date ? claveDia(hoy) : hoy)) / DIA);
       var fecha = new Intl.DateTimeFormat("es-CO", { dateStyle: "long" }).format(vence);
       var plazo = dias === 0 ? " (hoy)" : !isFinite(dias) ? "" :
         " (" + (dias < 0 ? "hace " : "en ") + Math.abs(dias) + (Math.abs(dias) === 1 ? " día)" : " días)");
-      texto += " Fecha de vencimiento: " + fecha + plazo + ".";
+      texto += " " + traducir("Fecha de vencimiento: " + fecha + (plazo ? " " + traducir(plazo.trim()) : "") + ".");
     }
-    return texto + " ¿Me avisas cuándo te queda bien hacer el pago? ¡Gracias!";
+    return texto + " " + traducir("¿Me avisas cuándo te queda bien hacer el pago? ¡Gracias!");
   }
 
   // ---------- Análisis ----------

@@ -49,6 +49,15 @@
       return valores[i] == null ? hueco : valores[i];
     }) : texto;
   }
+  var categoriasCanonicas = new Set([
+    "Comida", "Transporte", "Hogar", "Suscripciones", "Entretenimiento", "Salud",
+    "Compras", "Educación", "Otros gastos", "Salario", "Otros ingresos", "Mercado",
+    "Servicios", "Ropa", "Gasolina", "Cuidado personal", "Mascotas", "Regalos",
+    "Viajes", "Deudas", "Freelance", "Bonos", "Inversiones", "Arriendo recibido"
+  ]);
+  function nombreCategoria(nombre, idioma) {
+    return categoriasCanonicas.has(nombre) ? t(nombre, idioma) : nombre;
+  }
   function traducirTexto(texto, idioma) {
     idioma = idioma || actual;
     var dic = diccionarios.get(idioma);
@@ -107,7 +116,7 @@
     function visitar(nodo, inicial) {
       var elemento = nodo.nodeType === 3 ? nodo.parentElement : nodo;
       if (!elemento || elemento.nodeType !== 1 || elemento.closest(excluir)) return;
-      var editable = inicial || !opciones.protegerDinamicos || !!elemento.closest("[data-traducir]");
+      var editable = inicial || !opciones.protegerDinamicos || !!elemento.closest("[data-traducir], #toast, #aviso-version, #rapido-mensaje, .mensaje, .aviso-config-texto");
       if (nodo.nodeType === 3) {
         if (!elemento.closest("textarea, input")) aplicar(nodo, "texto", nodo.data, editable, elemento.getAttribute("data-idioma-contexto"));
         return;
@@ -596,7 +605,7 @@
   var api = {
     CLAVES_ETAPA_1: CLAVES_ETAPA_1,
     detectar: detectar, agregar: agregar, t: t, traducirTexto: traducirTexto, observar: observar,
-    iniciar: iniciar, elegir: elegir, alCambiar: function (fn) { listeners.push(fn); },
+    iniciar: iniciar, elegir: elegir, nombreCategoria: nombreCategoria, alCambiar: function (fn) { listeners.push(fn); },
     traducirNodo: function (nodo) { if (dom) dom.traducir(nodo); },
     actual: function () { return actual; }, locale: function () { return locales[actual]; },
     claves: function (idioma) { return Object.keys(diccionarios.get(idioma) || {}); }

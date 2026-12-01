@@ -16,7 +16,7 @@
   function consejos(movs, ant, todos, ctx) {
     var out = [], ahora = new Date(ctx.ahora || new Date()), g = gastos(movs), ing = movs.filter(function (m) { return m.tipo === "ingreso"; });
     var totalG = suma(g), totalI = suma(ing), r = ctx.rango;
-    var nombreCat = function (id) { var c = (ctx.categorias || []).filter(function (x) { return x.id === id; })[0]; return c ? c.nombre : "Sin categoría"; };
+    var nombreCat = function (id) { var c = (ctx.categorias || []).filter(function (x) { return x.id === id; })[0]; return c ? (ctx.nombreCategoria ? ctx.nombreCategoria(c.nombre) : c.nombre) : "Sin categoría"; };
     if (!g.length) return out;
 
     // 1. Promedio por día
@@ -27,7 +27,7 @@
     var porDia = [0, 0, 0, 0, 0, 0, 0];
     g.forEach(function (m) { porDia[new Date(m.fecha).getDay()] += num(m.monto); });
     var d = porDia.indexOf(Math.max.apply(null, porDia));
-    out.push({ id: "dia", icono: "📅", titulo: "Tu día de más gasto", texto: "Gastas más los " + DIAS[d] + " (" + plata(porDia[d]) + " en total)." });
+    out.push({ id: "dia", icono: "📅", titulo: "Tu día de más gasto", texto: "Gastas más los " + (ctx.traducir ? ctx.traducir(DIAS[d]) : DIAS[d]) + " (" + plata(porDia[d]) + " en total)." });
 
     // 3. Mayor gasto
     var may = g.slice().sort(function (a, b) { return num(b.monto) - num(a.monto); })[0];
@@ -532,7 +532,8 @@
   var TABLAS_HIST = { movimientos: "movimiento", metas: "meta", deudas: "deuda", abonos: "abono", limites: "límite", cuentas: "cuenta" };
   var CAMPOS_HIST = [["descripcion", "nombre", false], ["nombre", "nombre", false], ["persona", "persona", false], ["monto", "valor", true], ["objetivo", "objetivo", true], ["ahorrado", "ahorrado", true], ["tipo", "tipo", false], ["fecha", "fecha", false], ["vence", "vence", false], ["estado", "estado", false], ["saldo_inicial", "saldo inicial", true]];
   // Convierte una fila del historial en una frase corta: «Editaste el movimiento "Tinto": valor $ 2.000 → $ 3.000».
-  function describirCambio(h) {
+  function describirCambio(h, traducir) {
+    traducir = traducir || function (texto) { return texto; };
     var obj = h.despues || h.antes || {}, tabla = TABLAS_HIST[h.tabla] || h.tabla;
     var nombre = obj.descripcion || obj.nombre || obj.persona || (obj.monto != null ? plata(obj.monto) : "");
     var verbo = h.accion === "crear" ? "Creaste" : h.accion === "borrar" ? "Borraste" : "Editaste";
@@ -544,9 +545,9 @@
       CAMPOS_HIST.forEach(function (c) {
         var a = h.antes[c[0]], d = h.despues[c[0]];
         if (a === undefined || String(a) === String(d)) return;
-        cambios.push(c[1] + " " + (c[2] ? plata(a) + " → " + plata(d) : String(a == null ? "—" : a).slice(0, 30) + " → " + String(d == null ? "—" : d).slice(0, 30)));
+        cambios.push(traducir(c[1]) + " " + (c[2] ? plata(a) + " → " + plata(d) : String(a == null ? "—" : a).slice(0, 30) + " → " + String(d == null ? "—" : d).slice(0, 30)));
       });
-      if (!cambios.length) cambios.push("otros datos");
+      if (!cambios.length) cambios.push(traducir("otros datos"));
       detalle = cambios.slice(0, 3).join(" · ");
     } else if (h.accion === "borrar" && obj.monto != null) detalle = plata(obj.monto);
     else if (h.accion === "crear" && obj.monto != null) detalle = plata(obj.monto);
