@@ -1594,3 +1594,69 @@ html.sencillo #hoja-mas .opcion-ia { display: none; }
   .repaso *, .repaso *::before, .repaso *::after, .nov-puntos i { animation: none !important; transition: none !important; }
   .repaso[data-celebrar="true"] .repaso-emoji::before, .repaso[data-celebrar="true"] .repaso-emoji::after { content: none; }
 }
+
+/* Bienvenida, idioma y categorías iniciales */
+#bienvenida, #categorias-inicio { z-index: 92; }
+.bienv-cabecera, .idioma-ajustes, .catini-tipos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.idioma-ajustes { margin-bottom: 12px; }
+.idioma-selector { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.auth > .idioma-selector { align-self: flex-end; margin-inline-start: auto; }
+.idioma-selector button, #bienv-ver-acceso, #bienv-ver-ajustes {
+  min-width: 44px;
+  min-height: 44px;
+}
+.idioma-selector button { border-radius: 999px; padding: 0 8px; font-size: .82rem; }
+.idioma-selector [aria-pressed="true"], .catini-tipos [aria-pressed="true"] {
+  background: var(--r-progreso);
+  color: var(--bg);
+  border-color: var(--r-progreso);
+  font-weight: 800;
+}
+#bienv-progreso { margin-top: 12px; }
+#bienv-contador { margin: 8px 0 0; }
+.bienv-puntos { list-style: none; padding: 0; text-align: start; }
+.bienv-puntos p { margin: 3px 0 0; }
+#catini-titulo { margin: 12px 0 0; }
+#catini-titulo + p { margin-top: 6px; }
+.catini-tipos { justify-content: flex-start; margin-bottom: 12px; }
+.catini-tipos button { border-radius: 999px; }
+.catini-cuerpo { flex: 1; min-height: 0; overflow: auto; padding: 4px; }
+.catini-lista { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.catini-baldosa {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 92px;
+  min-width: 0;
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
+  font-size: .86rem;
+  background: var(--surface);
+}
+.catini-baldosa[aria-pressed="true"] { border-color: var(--r-progreso); }
+.catini-baldosa[aria-disabled="true"] { opacity: 1; }
+.catini-baldosa:nth-child(3n+1) { background: color-mix(in srgb, var(--r-progreso) 10%, var(--surface)); }
+.catini-baldosa:nth-child(3n+2) { background: color-mix(in srgb, var(--r-aviso) 12%, var(--surface)); }
+.catini-baldosa:nth-child(3n+3) { background: color-mix(in srgb, var(--muted) 12%, var(--surface)); }
+.catini-icono {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 1.5rem;
+}
+.catini-marca { position: absolute; inset: 4px 6px auto auto; color: var(--r-progreso); }
+.catini-baldosa.catini-nueva { border-style: dashed; background: transparent; }
+#catini-form { padding: 12px 2px; }
+#catini-mensaje:empty { display: none; }
+#catini-continuar { margin-top: 8px; }

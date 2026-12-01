@@ -41,10 +41,31 @@
     v = Math.round(Number(v) || 0); return (v < 0 ? "-" : "") + "$ " + miles(v);
   } };
   var numeroCO = { format: function (v) { v = Math.round(Number(v) || 0); return (v < 0 ? "-" : "") + miles(v); } };
-  var hora = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit" });
-  var fechaCorta = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short" });
-  var fechaMes = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric" });
-  var fechaLarga = new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  var Idioma = window.NovaIdioma;
+  var hora, fechaCorta, fechaMes, fechaLarga, horaBanco, fechaPanel, horaVisitaDueno;
+  function actualizarFormatosFecha() {
+    var locale = Idioma ? Idioma.locale() : "es-CO";
+    hora = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+    fechaCorta = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
+    fechaMes = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" });
+    fechaLarga = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    horaBanco = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+    fechaPanel = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "America/Bogota" });
+    horaVisitaDueno = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "America/Bogota" });
+  }
+  if (Idioma) Idioma.iniciar(document);
+  actualizarFormatosFecha();
+  if (Idioma) Idioma.alCambiar(function () {
+    actualizarFormatosFecha();
+    if (recorrido) pintarContadorBienvenida();
+    if (inicioListoParaGasto && !$("pantalla-app").hidden && $("bloqueo").hidden) {
+      pintarInicio();
+      pintarEspacioCabecera();
+      if (enVista === "analisis") pintarAnalisis();
+      if (enVista === "planes") pintarPlanes();
+      if (enVista === "buscar") pintarBuscar();
+    }
+  });
   var DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
   var ICONOS = {
@@ -154,8 +175,12 @@
     else { col.append(el("span", "toast-titulo", titulo)); col.append(el("strong", "toast-detalle", detalle || "")); }
     t.append(col);
     if (valor != null) t.append(el("span", "toast-valor", valor));
+    if (["Aún no hay suficiente para un resumen", "Hay una versión nueva", "¡Tu correo quedó verificado! Bienvenido a NOVA.", "✓ Contraseña cambiada"].includes(titulo)) {
+      col.firstElementChild.setAttribute("data-traducir", "");
+    }
     if (accion) {
       var bt = el("button", "toast-accion", accion.texto); bt.type = "button";
+      if (accion.texto === "Actualizar") bt.setAttribute("data-traducir", "");
       bt.addEventListener("click", function () {
         if (accion.duracion && Date.now() >= deshacerHasta) return;
         if (accion.confirmar && !accion.confirmar()) return;
@@ -317,7 +342,7 @@
   // Las dos fuentes (Supabase y demostración) ofrecen las mismas operaciones sobre las mismas tablas.
   var TABLAS = ["cuentas", "categorias", "movimientos", "metas", "frecuentes", "programados", "limites", "conversaciones", "documentos", "deudas", "abonos", "grupos", "gastos_grupo", "aportes_grupo", "espacios", "metas_aportes", "miembros"];
 
-  function fuenteSupabaseBase(cliente, usuario) {
+  function fuenteSupabaseBase(cliente, usuario, diferirCategorias) {
     function q(promesa) {
       return promesa.then(function (r) { if (r.error) throw new Error(r.error.message); return r.data; });
     }
@@ -353,6 +378,9 @@
       email: usuario.email,
       nombre: (usuario.user_metadata && (usuario.user_metadata.full_name || usuario.user_metadata.name)) || "",
       creado: usuario.created_at || null,
+      tieneCategorias: function () {
+        return q(t("categorias").select("user_id").eq("user_id", usuario.id).limit(1)).then(function (c) { return c.length > 0; });
+      },
       cargar: function () {
         return Promise.all([
           q(t("cuentas").select("*").order("id")),
@@ -376,7 +404,7 @@
           q(t("miembros").select("*").order("id")).catch(function () { return null; })
         ]).then(function (r) {
           var datos = { cuentas: r[0], categorias: r[1], movimientos: r[2], metas: r[3], perfil: r[4], frecuentes: r[5], programados: r[6], limites: r[7], conversaciones: r[8], documentos: r[9], deudas: r[10], abonos: r[11], grupos: r[12], gastos_grupo: r[13], aportes_grupo: r[14], espacios: r[15] || [], sinEspacios: r[15] == null, metas_aportes: r[16] || [], miembros: r[17] || [], usuarioId: usuario.id };
-          // Primera vez: crear el perfil, la cuenta principal y las categorías por defecto.
+          // Inicializar perfil y cuenta. Conservar las categorías por defecto para cargas fuera del ingreso.
           var pendientes = [];
           if (!datos.perfil) {
             pendientes.push(q(t("perfiles").insert({ presupuesto_ciclo: "mensual" }).select().single()).then(function (p) { datos.perfil = p; }));
@@ -384,8 +412,8 @@
           if (!datos.cuentas.some(function (c) { return c.espacio_id == null; })) {
             pendientes.push(q(t("cuentas").insert({ nombre: "Principal", tipo: "debito" }).select()).then(function (c) { datos.cuentas = datos.cuentas.concat(c); }));
           }
-          if (!datos.categorias.some(function (c) { return c.user_id == null || c.user_id === usuario.id; })) {
-            var filas = Parser.CATEGORIAS.map(function (c) { return { nombre: c.nombre, tipo: c.tipo, icono: c.icono, grupo: A.grupoDe(c) }; });
+          if ((!diferirCategorias || !diferirCategorias()) && !sonCategoriasPropias(datos.categorias, usuario.id)) {
+            var filas = categoriasDeSiempre();
             pendientes.push(q(t("categorias").insert(filas).select()).then(function (c) { datos.categorias = datos.categorias.concat(c); }));
           }
           return Promise.all(pendientes).then(function () { return datos; });
@@ -494,7 +522,8 @@
   function fuenteSupabase(cliente, usuario) {
     // Se recuerda quién es para poder abrir la app sin internet (los datos se guardan por usuario).
     guardarLocal("nova-identidad", { id: usuario.id, email: usuario.email, user_metadata: usuario.user_metadata || {}, created_at: usuario.created_at || null });
-    var base = fuenteSupabaseBase(cliente, usuario);
+    var enIngreso = true;
+    var base = fuenteSupabaseBase(cliente, usuario, function () { return enIngreso; });
     var f = NovaSync.envolver(base, {
       almacen: almacenLocal, usuarioId: usuario.id, enLinea: enLinea,
       antes: function () { return cliente.auth.getSession(); },     // renueva la sesión antes de enviar lo pendiente
@@ -533,6 +562,14 @@
         toast("No se pudo enviar «" + nombre + "»: " + motivo + ". Quedó guardado en este celular.");
       }
     });
+    f.tieneCategorias = function () {
+      if (!enLinea() || (f.pendientes && f.pendientes())) return Promise.resolve(false);
+      return base.tieneCategorias().catch(function (error) {
+        if (NovaSync.esReintentable && NovaSync.esReintentable(error)) return false;
+        throw error;
+      });
+    };
+    f.terminarIngresoCategorias = function () { enIngreso = false; };
     f.id = base.id;
     f.invitar = base.invitar;
     f.responderInvitacion = base.responderInvitacion;
@@ -6164,6 +6201,7 @@
   var pilaCapas = [];
   var pilaFocos = [];
   function abrirCapa(id) {
+    if (recorrido || catInicio) return;
     var c = $(id);
     if (pilaCapas.indexOf(id) >= 0) return;
     ocultarNovedades();
@@ -7328,7 +7366,8 @@
     if (!b) return;
     var hay = (todosLosDatos().espacios || []).length > 0, ic = iconoDe(espacioId);
     $("esp-ico").textContent = ic.emoji; $("esp-ico").style.background = ic.color;
-    $("esp-nombre").textContent = nombreDe(espacioId);
+    var nombre = nombreDe(espacioId);
+    $("esp-nombre").textContent = Idioma && espacioId == null ? Idioma.t(nombre) : nombre;
     b.classList.toggle("solo", !hay && espacioId == null);
     var e = espacioActual(), con = $("comp-con");
     con.hidden = !compartido(e);
@@ -7720,16 +7759,306 @@
   });
 
 
+  // ---------- Bienvenida y categorías de la primera cuenta ----------
+  var Bienvenida = window.NovaBienvenida;
+  var recorrido = null, catInicio = null, bienvenidaVista = false;
+
+  function faltaBienvenida() {
+    return Bienvenida && !bienvenidaVista && !leerLocal("nova-bienvenida", false) && !leerLocal("nova-tutorial", false);
+  }
+  function abrirBienvenida(contexto, alCerrar, boton) {
+    if (!Bienvenida || recorrido || catInicio || !$("bloqueo").hidden) return false;
+    ocultarNovedades();
+    cerrarRepaso(false);
+    $("tutorial").hidden = true;
+    var fondo = contexto === "cuenta" ? null : $(contexto === "acceso" ? "pantalla-auth" : "pantalla-app");
+    recorrido = { contexto: contexto, foco: boton || document.activeElement, fondo: fondo, paso: 0, alCerrar: alCerrar };
+    if (fondo) fondo.inert = true;
+    $("bienvenida").hidden = false;
+    pintarBienvenida();
+    return true;
+  }
+  function pintarBienvenida() {
+    var paso = recorrido.paso, total = Bienvenida.PASOS.length, pagina = Bienvenida.PASOS[paso];
+    $("bienv-emoji").textContent = pagina.emoji;
+    $("bienv-titulo").textContent = pagina.titulo;
+    $("bienv-texto").textContent = pagina.texto;
+    $("bienv-donde").textContent = pagina.donde || "";
+    $("bienv-donde").hidden = !pagina.donde;
+    var puntos = $("bienv-puntos");
+    puntos.replaceChildren();
+    (pagina.puntos || []).forEach(function (p) {
+      var li = el("li", "nov-punto"), icono = el("span", "nov-ico", p[0]), detalle = el("div");
+      icono.setAttribute("aria-hidden", "true");
+      detalle.append(el("strong", null, p[1]), el("p", null, p[2]));
+      li.append(icono, detalle);
+      puntos.append(li);
+    });
+    puntos.hidden = !puntos.children.length;
+    var progreso = $("bienv-progreso");
+    progreso.replaceChildren();
+    progreso.setAttribute("aria-valuemax", String(total));
+    progreso.setAttribute("aria-valuenow", String(paso + 1));
+    Bienvenida.PASOS.forEach(function (_, i) {
+      progreso.append(el("span", i <= paso ? "repaso-visto" : null));
+    });
+    pintarContadorBienvenida();
+    $("bienv-atras").hidden = paso === 0;
+    var acceso = recorrido.contexto === "acceso" && !$("form-auth").hidden;
+    var crear = acceso && !leerLocal("nova-identidad", null) && recorrido.foco !== $("bienv-ver-acceso");
+    recorrido.destino = acceso ? (crear ? "registrar" : "entrar") : null;
+    $("bienv-siguiente").textContent = paso + 1 < total ? "Siguiente" : acceso ? (crear ? "Crear mi cuenta" : "Entrar") : "¡Empezar!";
+    $("bienv-cuerpo").scrollTop = 0;
+    if (Idioma) Idioma.traducirNodo($("bienvenida"));
+    $("bienv-titulo").focus({ preventScroll: true });
+  }
+  function pintarContadorBienvenida() {
+    var separador = Idioma ? Idioma.t("de") : "de";
+    $("bienv-contador").textContent = (recorrido.paso + 1) + " " + separador + " " + Bienvenida.PASOS.length;
+  }
+  function ocultarBienvenida() {
+    if (!recorrido) return null;
+    var anterior = recorrido;
+    recorrido = null;
+    $("bienvenida").hidden = true;
+    if (anterior.fondo) anterior.fondo.inert = false;
+    return anterior;
+  }
+  function cerrarBienvenida(terminado) {
+    var anterior = ocultarBienvenida();
+    if (!anterior) return;
+    bienvenidaVista = true;
+    guardarLocal("nova-bienvenida", true);
+    guardarLocal("nova-novedades", NOVEDADES_VERSION);
+    if (anterior.alCerrar) { anterior.alCerrar(); return; }
+    if (anterior.contexto === "acceso") {
+      var destino = terminado && anterior.destino && document.querySelector("#form-auth [data-accion=" + anterior.destino + "]");
+      if (destino && destino.disabled) destino = null;
+      var foco = destino || anterior.foco;
+      if (!foco || foco === document.body || !foco.isConnected || foco.closest("[hidden], [inert]")) foco = $("bienv-ver-acceso");
+      foco.focus({ preventScroll: !destino });
+    } else {
+      restaurarFocoHistorias(anterior.foco);
+      abrirDestinoInicial();
+      abrirGastoPendiente();
+      revisarPantallazo();
+    }
+  }
+  $("bienv-ver-acceso").addEventListener("click", function () { abrirBienvenida("acceso", null, this); });
+  $("bienv-ver-ajustes").addEventListener("click", function () { abrirBienvenida("app", null, this); });
+  $("bienv-saltar").addEventListener("click", function () { cerrarBienvenida(false); });
+  $("bienv-atras").addEventListener("click", function () { recorrido.paso--; pintarBienvenida(); });
+  $("bienv-siguiente").addEventListener("click", function () {
+    if (recorrido.paso + 1 === Bienvenida.PASOS.length) cerrarBienvenida(true);
+    else { recorrido.paso++; pintarBienvenida(); }
+  });
+
+  function categoriasDeSiempre() {
+    return Parser.CATEGORIAS.map(function (c) {
+      return { nombre: c.nombre, tipo: c.tipo, icono: c.icono, grupo: A.grupoDe(c) };
+    });
+  }
+  function sonCategoriasPropias(categorias, id) {
+    return categorias.some(function (c) { return c.user_id == null || c.user_id === id; });
+  }
+  function elegirCategoriasIniciales(guardar) {
+    return new Promise(function (resolver) {
+      var estado = catInicio = {
+        tipo: "gasto", elegidas: new Set(), personalizadas: [], guardando: false, guardar: guardar, resolver: resolver
+      };
+      Bienvenida.categoriasIniciales("es").forEach(function (c) { if (c.marcada) estado.elegidas.add(c.nombre); });
+      $("catini-form").reset();
+      $("catini-form").hidden = true;
+      mensaje("catini-mensaje", "");
+      $("categorias-inicio").hidden = false;
+      pintarCategoriasIniciales();
+      $("catini-titulo").focus({ preventScroll: true });
+    });
+  }
+  function filasCategoriasIniciales() {
+    return Bienvenida.aFilasDeCategorias(catInicio.elegidas, catInicio.personalizadas.filter(function (c) { return c.marcada; }));
+  }
+  function pintarContinuarCategorias() {
+    var filas = filasCategoriasIniciales(), boton = $("catini-continuar");
+    boton.textContent = "Continuar con " + filas.length + " →";
+    boton.disabled = catInicio.guardando || !filas.some(function (c) { return c.tipo === "gasto"; }) ||
+      !filas.some(function (c) { return c.tipo === "ingreso"; });
+    $("catini-saltar").disabled = catInicio.guardando;
+  }
+  function pintarCategoriasIniciales() {
+    var estado = catInicio, lista = $("catini-lista");
+    lista.replaceChildren();
+    ["gasto", "ingreso"].forEach(function (tipo) {
+      $("catini-" + tipo).setAttribute("aria-pressed", String(tipo === estado.tipo));
+    });
+    Bienvenida.categoriasIniciales("es").concat(estado.personalizadas).filter(function (c) { return c.tipo === estado.tipo; }).forEach(function (c) {
+      var boton = el("button", "catini-baldosa"), nombre = el("span", null, c.nombre);
+      var icono = el("span", "catini-icono", c.emoji), marca = el("span", "catini-marca", "✓");
+      boton.type = "button";
+      icono.setAttribute("aria-hidden", "true");
+      marca.setAttribute("aria-hidden", "true");
+      if (c.personalizada) nombre.setAttribute("data-no-traducir", "");
+      if (c.obligatoria) boton.setAttribute("aria-disabled", "true");
+      function actualizar() {
+        var marcada = c.obligatoria || (c.personalizada ? c.marcada : estado.elegidas.has(c.nombre));
+        boton.setAttribute("aria-pressed", String(marcada));
+        marca.hidden = !marcada;
+      }
+      boton.addEventListener("click", function () {
+        if (c.obligatoria || estado.guardando) return;
+        if (c.personalizada) c.marcada = !c.marcada;
+        else if (estado.elegidas.has(c.nombre)) estado.elegidas.delete(c.nombre);
+        else estado.elegidas.add(c.nombre);
+        actualizar();
+        pintarContinuarCategorias();
+      });
+      boton.append(icono, nombre, marca);
+      lista.append(boton);
+      actualizar();
+    });
+    var nueva = el("button", "catini-baldosa catini-nueva");
+    nueva.type = "button";
+    nueva.id = "catini-nueva";
+    var mas = el("span", "catini-icono", "+");
+    mas.setAttribute("aria-hidden", "true");
+    nueva.append(mas, el("span", null, "Crear nueva"));
+    nueva.addEventListener("click", function () {
+      if (estado.guardando) return;
+      $("catini-form").hidden = false;
+      $("catini-nombre").focus();
+    });
+    lista.append(nueva);
+    pintarContinuarCategorias();
+  }
+  function cerrarFormularioCatInicio() {
+    $("catini-form").hidden = true;
+    $("catini-form").reset();
+  }
+  ["gasto", "ingreso"].forEach(function (tipo) {
+    $("catini-" + tipo).addEventListener("click", function () {
+      if (catInicio.guardando) return;
+      catInicio.tipo = tipo;
+      cerrarFormularioCatInicio();
+      pintarCategoriasIniciales();
+      $("catini-lista").parentElement.scrollTop = 0;
+    });
+  });
+  $("catini-cancelar").addEventListener("click", function () {
+    cerrarFormularioCatInicio();
+    $("catini-nueva").focus();
+  });
+  $("catini-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (catInicio.guardando) return;
+    var nombre = $("catini-nombre").value.trim(), emoji = $("catini-emoji").value.trim();
+    if (!nombre) { mensaje("catini-mensaje", "Escribe un nombre.", true); $("catini-nombre").focus(); return; }
+    if (emoji && !A.emojiPegado(emoji)) { mensaje("catini-mensaje", "Pega un solo emoji.", true); $("catini-emoji").focus(); return; }
+    var nueva = { nombre: nombre, emoji: emoji || "🏷️", tipo: catInicio.tipo, marcada: true, personalizada: true };
+    var anteriores = catInicio.personalizadas;
+    if (Bienvenida.aFilasDeCategorias([], anteriores.concat(nueva)).length !== anteriores.length + 3) {
+      mensaje("catini-mensaje", "Ya existe una categoría con ese nombre.", true);
+      $("catini-nombre").focus();
+      return;
+    }
+    anteriores.push(nueva);
+    cerrarFormularioCatInicio();
+    mensaje("catini-mensaje", "");
+    pintarCategoriasIniciales();
+    $("catini-nueva").previousElementSibling.focus();
+  });
+  function confirmarCategoriasIniciales(saltar) {
+    var estado = catInicio;
+    if (!estado || estado.guardando) return;
+    var filas = saltar ? categoriasDeSiempre() : filasCategoriasIniciales();
+    var foco = document.activeElement;
+    estado.guardando = true;
+    pintarContinuarCategorias();
+    cerrarFormularioCatInicio();
+    $("catini-titulo").focus({ preventScroll: true });
+    $("catini-lista").inert = true;
+    $("catini-gasto").disabled = $("catini-ingreso").disabled = true;
+    mensaje("catini-mensaje", enLinea() ? "Guardando tus categorías…" : "Sin internet. Guardaremos las categorías en este dispositivo.");
+    return estado.guardar(filas).then(function (cargada) {
+      $("categorias-inicio").hidden = true;
+      catInicio = null;
+      estado.resolver(cargada);
+    }).catch(function () {
+      estado.guardando = false;
+      pintarContinuarCategorias();
+      mensaje("catini-mensaje", "No pudimos guardar tus categorías. Revisa tu conexión y vuelve a intentarlo.", true);
+    }).finally(function () {
+      $("catini-lista").inert = false;
+      $("catini-gasto").disabled = $("catini-ingreso").disabled = false;
+      if (catInicio && foco && foco.isConnected) foco.focus({ preventScroll: true });
+    });
+  }
+  $("catini-continuar").addEventListener("click", function () { confirmarCategoriasIniciales(false); });
+  $("catini-saltar").addEventListener("click", function () { confirmarCategoriasIniciales(true); });
+
+  function prepararIngreso(origen, cargada) {
+    if (origen.demo) return Promise.resolve(cargada);
+    var completa = todosLosDatos();
+    var sinCategorias = !sonCategoriasPropias(completa.categorias, origen.id);
+    var elegir = Bienvenida && sinCategorias && !completa.categorias.length && !completa.movimientos.length;
+    if (!elegir && !sinCategorias) return Promise.resolve(cargada);
+    function guardar(filas) {
+      function guardarSiFaltan() {
+        return origen.tieneCategorias().then(function (tiene) {
+          if (tiene) return;
+          return origen.crearVarios("categorias", filas);
+        });
+      }
+      // Evita que dos pestañas locales inicialicen la misma cuenta a la vez.
+      var escritura = navigator.locks && enLinea()
+        ? navigator.locks.request("nova-categorias-" + origen.id, guardarSiFaltan)
+        : guardarSiFaltan();
+      return escritura.then(function () {
+        return fuente.cargar().then(function (resultado) {
+          if (!sonCategoriasPropias(todosLosDatos().categorias, origen.id)) throw new Error("No se pudieron cargar las categorías.");
+          return resultado;
+        });
+      });
+    }
+    var bienvenida = elegir && faltaBienvenida() ? new Promise(function (resolver) {
+      if (!abrirBienvenida("cuenta", resolver)) resolver();
+    }) : Promise.resolve();
+    return bienvenida.then(function () {
+      return elegir ? elegirCategoriasIniciales(guardar) : guardar(categoriasDeSiempre());
+    });
+  }
+
+  document.addEventListener("keydown", function (e) {
+    var capa = recorrido ? $("bienvenida") : catInicio ? $("categorias-inicio") : null;
+    if (!capa || e.isComposing || e.defaultPrevented) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) {
+        if (recorrido) cerrarBienvenida(false);
+        else confirmarCategoriasIniciales(true);
+      }
+    }
+    if (e.key !== "Tab") return;
+    var controles = Array.from(capa.querySelectorAll("button, input")).filter(function (c) {
+      return !c.disabled && !c.closest("[hidden], [inert]");
+    });
+    if (!controles.length) { e.preventDefault(); return; }
+    var indice = controles.indexOf(document.activeElement);
+    if (indice === -1 || (e.shiftKey ? indice === 0 : indice === controles.length - 1)) {
+      e.preventDefault();
+      controles[e.shiftKey ? controles.length - 1 : 0].focus();
+    }
+  }, true);
+
   // ---------- Novedades ----------
-  // Al actualizar NOVA sale una vez una pantalla con lo nuevo. Quien recién empieza ve el tutorial y no esto.
+  // Al actualizar NOVA sale una vez una pantalla con lo nuevo. Quien recién empieza ve la bienvenida.
   // Cada actualización: subir VERSION y agregar una página en novedades.js.
   var NOVEDADES_VERSION = window.NovaNovedades.VERSION;
   var NOVEDADES = window.NovaNovedades.PAGINAS;
   var paginaNovedad = 0, focoNovedades = null;
   function novedadesSiHaceFalta() {
     if (!fuente || fuente.demo || $("pantalla-app").hidden) return;
-    if (leerLocal("nova-novedades", 0) >= NOVEDADES_VERSION) return;
-    if (!leerLocal("nova-tutorial", false)) { guardarLocal("nova-novedades", NOVEDADES_VERSION); return; }   // es nuevo: ya ve el tutorial
+    if (faltaBienvenida() || leerLocal("nova-novedades", 0) >= NOVEDADES_VERSION) return;
     if (!libreParaHistorias()) return;
     focoNovedades = document.activeElement;
     paginaNovedad = 0; pintarNovedad(); $("novedades").hidden = false;
@@ -7756,6 +8085,7 @@
     var puntos = $("nov-puntos"); puntos.replaceChildren();
     NOVEDADES.forEach(function (x, i) { puntos.append(el("i", i === paginaNovedad ? "activo" : null)); });
     $("nov-siguiente").textContent = paginaNovedad === NOVEDADES.length - 1 ? "Continuar" : "Siguiente";
+    if (Idioma) Idioma.traducirNodo($("novedades"));
   }
   function ocultarNovedades() {
     if ($("novedades").hidden) return;
@@ -7779,11 +8109,11 @@
   var repasoAbierto = null;
   function libreParaHistorias() {
     return !document.hidden && $("bloqueo").hidden && $("tutorial").hidden &&
-      $("novedades").hidden && $("repaso").hidden && !pilaCapas.length &&
+      $("bienvenida").hidden && $("categorias-inicio").hidden && $("novedades").hidden && $("repaso").hidden && !pilaCapas.length &&
       !document.querySelector("dialog[open]");
   }
   function repasoSiHaceFalta() {
-    if (!inicioListoParaGasto || !fuente || fuente.demo || !fuente.email || $("pantalla-app").hidden || !libreParaHistorias()) return;
+    if (faltaBienvenida() || !inicioListoParaGasto || !fuente || fuente.demo || !fuente.email || $("pantalla-app").hidden || !libreParaHistorias()) return;
     abrirRepaso(false);
   }
   function abrirRepaso(manual) {
@@ -7803,7 +8133,9 @@
       if (manual) toast("Aún no hay suficiente para un resumen");
       return;
     }
-    var paginas = Repaso.diapositivas(movs, categorias, mes.anio, mes.mes0, { ocultos: ocultos, demoMesActual: demoMesActual });
+    var opciones = { ocultos: ocultos, demoMesActual: demoMesActual };
+    if (Idioma) opciones.locale = Idioma.locale();
+    var paginas = Repaso.diapositivas(movs, categorias, mes.anio, mes.mes0, opciones);
     repasoAbierto = {
       paginas: paginas, indice: 0, clave: clave, mes: Repaso.clavesMes(new Date(mes.anio, mes.mes0, 1)),
       foco: document.activeElement
@@ -7884,10 +8216,12 @@
     progreso.setAttribute("aria-valuemin", "1");
     progreso.setAttribute("aria-valuemax", String(estado.paginas.length));
     progreso.setAttribute("aria-valuenow", String(estado.indice + 1));
-    progreso.setAttribute("aria-valuetext", "Diapositiva " + (estado.indice + 1) + " de " + estado.paginas.length);
+    var diapositiva = "Diapositiva " + (estado.indice + 1) + " de " + estado.paginas.length;
+    progreso.setAttribute("aria-valuetext", Idioma ? Idioma.traducirTexto(diapositiva) : diapositiva);
     $("repaso-atras").hidden = estado.indice === 0;
     $("repaso-siguiente").textContent = pagina.datos.boton || "Siguiente";
     $("repaso-cuerpo").scrollTop = 0;
+    if (Idioma) Idioma.traducirNodo($("repaso"));
     $("repaso-titulo").focus({ preventScroll: true });
   }
 
@@ -8020,7 +8354,6 @@
   // Solo la APK «avanzada» (aparte, para quien la instala a propósito) trae el puente NovaBanco: además lee los avisos del banco.
   var plugBanco = enApp && window.Capacitor.Plugins && window.Capacitor.Plugins.NovaBanco;
   var bancoCola = [], bancoPermiso = null, abrirBancoAlEntrar = false, bancoEnCurso = null;
-  var horaBanco = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit" });
   function bancoListos() { var l = leerLocal("nova-banco-listos", []); return Array.isArray(l) ? l : []; }
   function marcarBancoListo(id) {
     var l = bancoListos();
@@ -8125,7 +8458,7 @@
     });
   }
   function abrirBanco() {
-    if (!fuente) { abrirBancoAlEntrar = true; return; }
+    if (!inicioListoParaGasto || !fuente || recorrido || catInicio) { abrirBancoAlEntrar = true; return; }
     if (pilaCapas.indexOf("pantalla-banco") < 0) abrirCapa("pantalla-banco");
     pintarListaBanco();
     revisarBanco(true);
@@ -8179,7 +8512,7 @@
   }
   function abrirGastoPendiente() {
     try {
-      if (!gastoPendiente || cerrandoCapasParaGasto) return;
+      if (!gastoPendiente || cerrandoCapasParaGasto || recorrido || catInicio) return;
       if (fuente && fuente.demo) { gastoPendiente = false; frecuentePendiente = null; return; }
       if (!inicioListoParaGasto || !fuente || !$("pantalla-auth").hidden || $("pantalla-app").hidden) return;
       revisarInactividad();
@@ -8194,6 +8527,7 @@
       }
       gastoPendiente = false;
       $("tutorial").hidden = true;
+      ocultarBienvenida();
       ocultarNovedades();
       cerrarRepaso(false);
       var id = frecuentePendiente;
@@ -8247,7 +8581,7 @@
     revisarPantallazo();
   });
   function listoParaPantallazo() {
-    if (document.hidden || !inicioListoParaGasto || !fuente || fuente.demo ||
+    if (document.hidden || recorrido || catInicio || !inicioListoParaGasto || !fuente || fuente.demo ||
         !$("pantalla-auth").hidden || $("pantalla-app").hidden) return false;
     revisarInactividad();
     return $("bloqueo").hidden;
@@ -8320,6 +8654,7 @@
     }
     fotoCompartida = null;
     $("tutorial").hidden = true;
+    ocultarBienvenida();
     ocultarNovedades();
     cerrarRepaso(false);
     var resultado = foto.resultado;
@@ -9030,7 +9365,6 @@
     });
   }
 
-  var fechaPanel = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Bogota" });
   function fechaDueno(valor) {
     var tiempo = Date.parse(valor);
     return Number.isFinite(tiempo) ? fechaPanel.format(tiempo) : "Fecha desconocida";
@@ -10279,7 +10613,6 @@
     }
   });
 
-  var horaVisitaDueno = new Intl.DateTimeFormat("es-CO", { timeStyle: "short", timeZone: "America/Bogota" });
   var diaVisitaDueno = new Intl.DateTimeFormat("en-CA", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Bogota" });
   function fechaVisitaDueno(iso, ahora) {
     var tiempo = Date.parse(iso);
@@ -12148,7 +12481,7 @@
   });
 
   function pedirNuevaClave() {
-    mostrar("auth");
+    mostrar("auth", true);
     $("form-auth").hidden = true;
     $("btn-demo").hidden = true;
     $("form-nueva-clave").hidden = false;
@@ -12546,7 +12879,7 @@
       });
     }
     return Actualizacion.puedeRecargar({
-      capas: pilaCapas.length + Number(!$("repaso").hidden || !$("novedades").hidden),
+      capas: pilaCapas.length + Number(!!recorrido || !!catInicio || !$("repaso").hidden || !$("novedades").hidden),
       bloqueada: !$("bloqueo").hidden,
       escribiendo: !!document.activeElement && document.activeElement.matches("input, textarea"),
       borrador: borrador || (enApp && !appVisible && !paraApk)
@@ -12648,28 +12981,49 @@
     });
   }
 
-  function mostrar(pantalla) {
+  function mostrar(pantalla, omitirBienvenida) {
     $("cargando").hidden = true;
     $("pantalla-auth").hidden = pantalla !== "auth";
     $("pantalla-app").hidden = pantalla !== "app";
     document.body.classList.toggle("app-visible", pantalla === "app");
     ocultarSplash();
     if (pantalla === "auth") {
+      ocultarBienvenida();
       ocultarNovedades();
       cerrarRepaso(false);
       medirCargaInicial();
+      if (!omitirBienvenida && faltaBienvenida()) abrirBienvenida("acceso");
     }
+  }
+
+  function abrirDestinoInicial() {
+    if (!inicioListoParaGasto || recorrido || catInicio || !$("bloqueo").hidden) return false;
+    if (panelAlEntrar && soyDueno()) {
+      panelAlEntrar = false;
+      abrirBancoAlEntrar = false;
+      abrirPanelDueno();
+      return true;
+    }
+    if (!abrirBancoAlEntrar) return false;
+    abrirBancoAlEntrar = false;
+    abrirBanco();
+    return true;
   }
 
   function revisarHistoriasAlVolver() {
     if (!inicioListoParaGasto || !fuente || $("pantalla-app").hidden || !libreParaHistorias()) return;
-    tutorialSiHaceFalta();
+    if (fuente.demo) return;
+    if (faltaBienvenida()) {
+      if (abrirBienvenida("app")) return;
+      tutorialSiHaceFalta();
+    } else if (!Bienvenida) tutorialSiHaceFalta();
     novedadesSiHaceFalta();
     repasoSiHaceFalta();
   }
 
   var persistenciaPedida = false;
   function entrar(nuevaFuente) {
+    ocultarBienvenida();
     ocultarNovedades();
     cerrarRepaso(false);
     inicioListoParaGasto = false;
@@ -12688,13 +13042,22 @@
     $("aviso-demo").hidden = !fuente.demo;
     $("btn-invitar").hidden = fuente.demo || !idUsuario();
     $("cargando").hidden = false;
+    $("pantalla-auth").hidden = true;
+    var desdeCategorias = false;
     return fuente.cargar().then(function (d) {
+      if (nuevaFuente.demo) return d;
+      desdeCategorias = !todosLosDatos().categorias.length && !todosLosDatos().movimientos.length;
+      return prepararIngreso(nuevaFuente, d);
+    }).then(function (d) {
+      if (nuevaFuente.terminarIngresoCategorias) nuevaFuente.terminarIngresoCategorias();
+
       datos = Object.assign(datosVacios(), d);
       ordenarMovimientos();
       monedaVista = monedaBase();
       iniciarEventos();
       if (enVista === "inicio") registrarEvento("pantalla", "tab_inicio");
       mostrar("app"); ir("inicio"); pintar();
+      if (desdeCategorias) document.querySelector('.nav-inferior [data-ir="inicio"]').focus({ preventScroll: true });
       if (!fuente.demo) {
         if (!persistenciaPedida && navigator.storage && navigator.storage.persist) {
           persistenciaPedida = true;
@@ -12715,12 +13078,11 @@
       var abrirPanelDirecto = panelAlEntrar && soyDueno();
       pintarEstadoPapelera();
       inicioListoParaGasto = true;
-      if (abrirPanelDirecto) abrirPanelDueno();
-      else revisarHistoriasAlVolver();
+      if (faltaBienvenida() || !abrirDestinoInicial()) revisarHistoriasAlVolver();
       $("btn-dueno").hidden = !soyDueno(); marcarUso(); cargarAvisosNube(); cargarEncuestaNube(); cargarConfigNube();
       while (accionesPendientes.length) anotarTeclaRapida(accionesPendientes.shift());
       programarAvisos();
-      if (!fuente.demo) revisarBanco(abrirPanelDirecto).then(function () { if (abrirBancoAlEntrar && !abrirPanelDirecto) { abrirBancoAlEntrar = false; abrirBanco(); } }).catch(function () { /* sin lista del banco */ });
+      if (!fuente.demo) revisarBanco(abrirPanelDirecto).then(function () { if (!faltaBienvenida()) abrirDestinoInicial(); }).catch(function () { /* sin lista del banco */ });
       // Si salieron categorías nuevas del modo conductor (como "Cuota del vehículo"), se agregan solas.
       if (conductor()) asegurarCategoriasConductor().then(pintar).catch(function () { /* se intentará la próxima vez */ });
       abrirGastoPendiente();
@@ -12728,8 +13090,12 @@
       reanudarDescargaApk();
       return procesarProgramados();
     }).catch(function (e) {
-      mostrar("auth");
-      mensaje("auth-mensaje", "No se pudieron cargar tus datos: " + e.message, true);
+      mostrar("auth", true);
+      if (e.message === "Sin internet y todavía no hay datos guardados en este celular. Conéctate una vez para descargarlos.") {
+        mensaje("auth-mensaje", e.message, true);
+      } else {
+        mensaje("auth-mensaje", "No se pudieron cargar tus datos: " + e.message, true);
+      }
     });
   }
 
@@ -12862,7 +13228,7 @@
       try { if (plugNavegador) plugNavegador.close(); } catch (e) { /* en Android la ventana del navegador se cierra sola */ }
       if (params.get("error")) { mostrar("auth"); return mensaje("auth-mensaje", "No se pudo entrar con Google: " + (params.get("error_description") || params.get("error")).replace(/\+/g, " "), true); }
       if (!params.get("access_token") || !params.get("refresh_token")) return;
-      mostrar("auth"); mensaje("auth-mensaje", "Entrando…");
+      mostrar("auth", true); mensaje("auth-mensaje", "Entrando…");
       cliente.auth.setSession({ access_token: params.get("access_token"), refresh_token: params.get("refresh_token") }).then(function (r) {
         if (r.error) throw r.error;
         mensaje("auth-mensaje", "");
@@ -12874,7 +13240,7 @@
   // ---------- Bloqueo con PIN (el PIN se guarda solo en este dispositivo, cifrado) ----------
   var PIN_CLAVE = "nova-pin", PIN2_CLAVE = "nova-pin2", pinModo = null, pinPrimero = "";
   var minutosBloqueo = leerLocal("nova-bloqueo-minutos", 5), ultimaActividad = Date.now(), timerBloqueo;
-  var contenidoBloqueado = document.querySelectorAll("#pantalla-app, .capa, .hoja-fondo, #tutorial, #novedades, #repaso, #toast, .anuncio-accesible");
+  var contenidoBloqueado = document.querySelectorAll("#pantalla-app, .capa, .hoja-fondo, #tutorial, #bienvenida, #categorias-inicio, #novedades, #repaso, #toast, .anuncio-accesible");
   $("bloqueo-minutos").value = String(minutosBloqueo);
   $("bloqueo-minutos").addEventListener("change", function () {
     minutosBloqueo = Number(this.value);
@@ -13010,6 +13376,7 @@
     pinModo = modo; pinPrimero = "";
     bloqueoHuella = modo === "abrir" ? { fuente: fuente, intentado: false } : null;
     if (modo === "abrir") {
+      ocultarBienvenida();
       ocultarNovedades();
       cerrarRepaso(false);
       contenidoBloqueado.forEach(function (c) { c.inert = true; });
@@ -13039,7 +13406,7 @@
     if (discreto && fuente) pintar();
     abrirGastoPendiente();
     revisarPantallazo();
-    revisarHistoriasAlVolver();
+    if (faltaBienvenida() || !abrirDestinoInicial()) revisarHistoriasAlVolver();
   }
   function confirmarPin() {
     var pin = $("bloqueo-pin").value.replace(/\D/g, "");
@@ -13442,15 +13809,17 @@
     $("tutorial-titulo").textContent = p[0]; $("tutorial-texto").textContent = p[1];
     $("tutorial-siguiente").textContent = pasoTutorial === PASOS_TUTORIAL.length - 1 ? "¡Empezar!" : "Siguiente";
     $("tutorial-saltar").hidden = pasoTutorial === PASOS_TUTORIAL.length - 1;
+    if (Idioma) Idioma.traducirNodo($("tutorial"));
   }
   function cerrarTutorial() {
     $("tutorial").hidden = true;
     guardarLocal("nova-tutorial", true);
+    if (!Bienvenida) guardarLocal("nova-novedades", NOVEDADES_VERSION);
     repasoSiHaceFalta();
   }
   $("tutorial-siguiente").addEventListener("click", function () { if (pasoTutorial >= PASOS_TUTORIAL.length - 1) return cerrarTutorial(); pasoTutorial++; mostrarPasoTutorial(); });
   $("tutorial-saltar").addEventListener("click", cerrarTutorial);
-  function tutorialSiHaceFalta() { if (leerLocal("nova-tutorial", false) || !$("bloqueo").hidden) return; pasoTutorial = 0; mostrarPasoTutorial(); $("tutorial").hidden = false; }
+  function tutorialSiHaceFalta() { if (bienvenidaVista || leerLocal("nova-bienvenida", false) || leerLocal("nova-tutorial", false) || !$("bloqueo").hidden) return; pasoTutorial = 0; mostrarPasoTutorial(); $("tutorial").hidden = false; }
 
   // ---------- Recordar una deuda por WhatsApp ----------
   $("abono-whatsapp").addEventListener("click", function () {
