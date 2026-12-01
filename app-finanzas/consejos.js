@@ -388,13 +388,13 @@
     var sinTild = function (s) { return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); };
     var cab = partirLinea(lineas[0], sep).map(sinTild);
     var col = function (nombres) { for (var i = 0; i < cab.length; i++) if (nombres.indexOf(cab[i]) >= 0) return i; return -1; };
-    var cF = col(["fecha", "date"]), cD = col(["descripcion", "detalle", "concepto", "description"]), cM = col(["monto", "valor", "importe", "amount"]), cT = col(["tipo", "type"]), cC = col(["categoria", "category"]);
+    var cF = col(["fecha", "date", "data"]), cD = col(["descripcion", "detalle", "concepto", "description", "descricao"]), cM = col(["monto", "valor", "importe", "amount", "valor do lancamento", "montant", "quantia"]), cT = col(["tipo", "type"]), cC = col(["categoria", "category", "categorie"]);
     if (cF < 0 || cD < 0 || cM < 0) return { filas: [], errores: ["La primera fila debe tener las columnas: fecha, descripcion y monto."] };
     var filas = [], errores = [];
     for (var i = 1; i < lineas.length; i++) {
       var p = partirLinea(lineas[i], sep), f = leerFecha(p[cF]), v = leerMonto(p[cM]), d = p[cD];
       if (!f || isNaN(v) || v === 0 || !d) { errores.push("Fila " + (i + 1) + ": no se entendió."); continue; }
-      var tipo = cT >= 0 && /ingreso|income|entrada/.test(sinTild(p[cT])) ? "ingreso" : cT >= 0 && /gasto|expense|salida/.test(sinTild(p[cT])) ? "gasto" : (v < 0 ? "gasto" : "ingreso");
+      var tipo = cT >= 0 && /ingreso|income|entrada|receita|revenu/.test(sinTild(p[cT])) ? "ingreso" : cT >= 0 && /gasto|expense|salida|despesa|depense/.test(sinTild(p[cT])) ? "gasto" : (v < 0 ? "gasto" : "ingreso");
       if (cT < 0 && v > 0) tipo = "ingreso";
       filas.push({ fecha: f.toISOString(), descripcion: d.slice(0, 120), monto: Math.abs(v), tipo: tipo, categoria: cC >= 0 ? p[cC] : "" });
     }

@@ -815,7 +815,7 @@
   }
 
   // ---------- Exportar ----------
-  function csv(filas, columnas, separador) {
+  function csv(filas, columnas, separador, traducir) {
     separador = separador || ";";
     function celda(v) {
       var t = v == null ? "" : Array.isArray(v) ? v.join(" ") : String(v);
@@ -823,23 +823,24 @@
       if (/^\s*[=+\-@]/.test(t) && !/^-?\d+(?:\.\d+)?$/.test(t)) t = "'" + t;
       return (/["\n\r]/.test(t) || t.indexOf(separador) >= 0) ? '"' + t.replace(/"/g, '""') + '"' : t;
     }
-    var lineas = [columnas.map(function (c) { return celda(c.titulo); }).join(separador)];
+    var lineas = [columnas.map(function (c) { return celda(traducir ? traducir(c.titulo) : c.titulo); }).join(separador)];
     filas.forEach(function (f) { lineas.push(columnas.map(function (c) { return celda(c.valor(f)); }).join(separador)); });
     return "﻿" + lineas.join("\r\n");
   }
 
-  function movimientosACsv(movs, categorias, cuentas) {
+  function movimientosACsv(movs, categorias, cuentas, traducir) {
+    var texto = traducir || function (s) { return s; };
     var nombresCat = new Map(categorias.map(function (c) { return [c.id, c.nombre]; }));
     var nombresCuenta = new Map(cuentas.map(function (c) { return [c.id, c.nombre]; }));
     return csv(movs, [
       { titulo: "Fecha", valor: function (m) { return fechaAnotada(m.fecha); } },
-      { titulo: "Tipo", valor: function (m) { return m.tipo === "ingreso" ? "Ingreso" : "Gasto"; } },
+      { titulo: "Tipo", valor: function (m) { return texto(m.tipo === "ingreso" ? "Ingreso" : "Gasto"); } },
       { titulo: "Descripción", valor: function (m) { return m.descripcion; } },
-      { titulo: "Categoría", valor: function (m) { return nombresCat.get(m.categoria_id) || "Sin categoría"; } },
+      { titulo: "Categoría", valor: function (m) { return nombresCat.get(m.categoria_id) || texto("Sin categoría"); } },
       { titulo: "Cuenta", valor: function (m) { return nombresCuenta.get(m.cuenta_id) || ""; } },
       { titulo: "Monto", valor: function (m) { return (m.tipo === "ingreso" ? 1 : -1) * num(m.monto); } },
       { titulo: "Nota", valor: function (m) { return m.nota; } }
-    ], ",");
+    ], ",", traducir);
   }
 
   function gestoDeslizar(dx, dy, umbral) {
