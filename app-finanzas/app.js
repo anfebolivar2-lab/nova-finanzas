@@ -109,10 +109,21 @@
   var COLOR_POR_ICONO = { comida: "#22c55e", transporte: "#3b82f6", hogar: "#6366f1", suscripciones: "#8b5cf6", entretenimiento: "#d946ef",
     salud: "#ef4444", compras: "#f97316", educacion: "#0ea5e9", ingreso: "#2ee06f", otro: "#64748b" };
 
-  function el(tag, clase, texto) {
+  function traducirInterfaz(texto) {
+    return Idioma && typeof texto === "string" ? Idioma.traducirTexto(texto) : texto;
+  }
+
+  // El observador traduce solo los nodos dinámicos identificados como interfaz.
+  function marcarInterfaz(nodo) {
+    nodo.setAttribute("data-traducir", "");
+    return nodo;
+  }
+
+  function el(tag, clase, texto, interfaz) {
     var e = document.createElement(tag);
     if (clase) e.className = clase;
     if (texto != null) e.textContent = texto;
+    if (interfaz) marcarInterfaz(e);
     return e;
   }
 
@@ -137,7 +148,13 @@
     pintarMensaje($(id), texto, error);
   }
 
-  function pintarMensaje(m, texto, error) {
+  function mensajeInterfaz(id, texto, error) {
+    pintarMensaje($(id), texto, error, true);
+  }
+
+  function pintarMensaje(m, texto, error, interfaz) {
+    if (interfaz) marcarInterfaz(m);
+    else if (m.hasAttribute("data-traducir")) m.removeAttribute("data-traducir");
     m.setAttribute("role", error || m.id === "bloqueo-mensaje" ? "alert" : "status");
     m.textContent = texto || "";
     m.classList.toggle("error", !!error);
@@ -175,12 +192,10 @@
     else { col.append(el("span", "toast-titulo", titulo)); col.append(el("strong", "toast-detalle", detalle || "")); }
     t.append(col);
     if (valor != null) t.append(el("span", "toast-valor", valor));
-    if (["Aún no hay suficiente para un resumen", "Hay una versión nueva", "¡Tu correo quedó verificado! Bienvenido a NOVA.", "✓ Contraseña cambiada"].includes(titulo)) {
-      col.firstElementChild.setAttribute("data-traducir", "");
-    }
+    marcarInterfaz(col.firstElementChild);
     if (accion) {
       var bt = el("button", "toast-accion", accion.texto); bt.type = "button";
-      if (accion.texto === "Actualizar") bt.setAttribute("data-traducir", "");
+      marcarInterfaz(bt);
       bt.addEventListener("click", function () {
         if (accion.duracion && Date.now() >= deshacerHasta) return;
         if (accion.confirmar && !accion.confirmar()) return;
@@ -197,7 +212,7 @@
     estado.textContent = error.textContent = "";
     if ($("bloqueo").hidden) {
       var anuncio = falla || /^No se pudieron/.test(titulo) ? error : estado;
-      anuncio.textContent = [titulo, detalle, !ocultos && valor, accion && accion.texto].filter(Boolean).join(". ");
+      anuncio.textContent = [traducirInterfaz(titulo), detalle, !ocultos && valor, accion && traducirInterfaz(accion.texto)].filter(Boolean).join(". ");
     }
     try { if (!falla && !sinVibrar && navigator.vibrate) navigator.vibrate(25); } catch (e) { /* sin vibración */ }
     var dur = barra.style.animationDuration; barra.style.animation = "none"; void barra.offsetWidth; barra.style.animation = ""; barra.style.animationDuration = dur;
@@ -796,19 +811,19 @@
     var cuerpo = el("div", "mov-cuerpo");
     cuerpo.tabIndex = 0;
     cuerpo.setAttribute("role", "button");
-    cuerpo.setAttribute("aria-label", "Ver el detalle de " + m.descripcion);
+    marcarInterfaz(cuerpo).setAttribute("aria-label", "Ver el detalle de " + m.descripcion);
     var ic = pintarIcono(el("span", "mov-icono"), c);
     var txt = el("div", "mov-texto");
     var otraMoneda = m.moneda && m.moneda !== monedaBase() && num(m.monto_original) > 0;
-    txt.append(el("strong", null, m.descripcion), el("small", null, c.nombre + (m.nota ? " · " + m.nota : "") + (otraMoneda && !ocultos ? " · " + Mon.formatoMonto(m.monto_original, m.moneda) : "")));
+    txt.append(el("strong", null, m.descripcion), el("small", null, c.nombre + (m.nota ? " · " + m.nota : "") + (otraMoneda && !ocultos ? " · " + Mon.formatoMonto(m.monto_original, m.moneda) : ""), c.id == null && !m.nota && !otraMoneda));
     var autor = compartido(espacioActual()) && Esp.quienAnoto(m, nombresDelEspacio(espacioActual()), fuente.id);
-    if (autor) txt.append(el("small", "nota", "Anotó " + autor));
+    if (autor) txt.append(el("small", "nota", "Anotó " + autor, true));
     var extra = el("div", "mov-extra");
-    if (m.estado === "pendiente") extra.append(el("span", "chip pendiente", "Pendiente"));
+    if (m.estado === "pendiente") extra.append(el("span", "chip pendiente", "Pendiente", true));
     if (m.programado_id) extra.append(el("span", "chip", "🔁"));
     (m.etiquetas || []).forEach(function (e) { extra.append(el("span", "etiqueta-chip", "#" + e)); });
     if (tieneUbicacion(m)) {
-      var mapa = el("a", null, "Ver en Google Maps");
+      var mapa = el("a", null, "Ver en Google Maps", true);
       mapa.href = "https://www.google.com/maps/search/?api=1&query=" + Number(m.lat) + "," + Number(m.lng); // abre Google Maps
       mapa.target = "_blank"; mapa.rel = "noopener";
       mapa.addEventListener("click", function (e) { e.stopPropagation(); });
@@ -816,7 +831,7 @@
       var cerca = pagosCerca(m);
       if (cerca.length) {
         var total = cerca.reduce(function (s, o) { return s + (o.tipo === "gasto" ? num(o.monto) : 0); }, 0);
-        extra.append(el("small", null, cerca.length + (cerca.length === 1 ? " pago más" : " pagos más") + " aquí · " + dinero(total)));
+        extra.append(el("small", null, cerca.length + (cerca.length === 1 ? " pago más" : " pagos más") + " aquí · " + dinero(total), true));
       }
     }
     if (extra.childNodes.length) txt.append(extra);
@@ -832,11 +847,11 @@
     if (!puedeCambiarMovimiento(m)) { fila.append(cuerpo); li.append(fila); return li; }
     var acciones = el("div", "mov-acciones"), menu = el("button", "icono-btn mov-menu", "⋯");
     menu.type = "button";
-    menu.setAttribute("aria-label", "Acciones de " + m.descripcion);
+    marcarInterfaz(menu).setAttribute("aria-label", "Acciones de " + m.descripcion);
     var editar = botonHabito("Editar", function () { abrirRegistro({ movimiento: m }); });
-    editar.setAttribute("aria-label", "Editar " + m.descripcion);
+    marcarInterfaz(editar).setAttribute("aria-label", "Editar " + m.descripcion);
     var borrar = botonHabito("Borrar", function () { confirmarBorradoMovimiento(m, null, borrar); });
-    borrar.setAttribute("aria-label", "Borrar " + m.descripcion);
+    marcarInterfaz(borrar).setAttribute("aria-label", "Borrar " + m.descripcion);
     acciones.append(editar, borrar);
     function mostrarAcciones(visible) {
       acciones.hidden = !visible;
@@ -869,11 +884,11 @@
   // Lista agrupada por día, como en el inicio de Lukas.
   function listaPorDia(cont, movs, vacio, max) {
     cont.replaceChildren();
-    if (!movs.length) { cont.append(el("p", "vacio", vacio)); return; }
+    if (!movs.length) { cont.append(el("p", "vacio", vacio, true)); return; }
     A.porDia(max ? movs.slice(0, max) : movs).forEach(function (g) {
       var grupo = el("div", "dia-grupo");
       var cab = el("div", "dia-cabeza");
-      cab.append(el("span", null, g.nombre), el("span", null, ocultos ? "" : (g.neto >= 0 ? "+" : "−") + pesos.format(Math.abs(g.neto))));
+      cab.append(el("span", null, g.nombre, true), el("span", null, ocultos ? "" : (g.neto >= 0 ? "+" : "−") + pesos.format(Math.abs(g.neto))));
       var ul = el("ul", "lista-mov");
       g.movimientos.forEach(function (m) { ul.append(filaMovimiento(m)); });
       grupo.append(cab, ul);
@@ -902,7 +917,7 @@
     limite.setDate(limite.getDate() + 7);
     if (datos.movimientos.length && new Date() < limite &&
         leerLocal(claveComodidad("cuadre-revisado-" + ciclo), "") !== clavePeriodoCuadre(ciclo, rango)) {
-      $("cuadre-aviso-texto").textContent = "Empezó un periodo nuevo. NOVA tiene anotado " + dinero(saldoTotal()) +
+      marcarInterfaz($("cuadre-aviso-texto")).textContent = "Empezó un periodo nuevo. NOVA tiene anotado " + dinero(saldoTotal()) +
         " en tus cuentas. Compáralo con lo que dice tu banco: si no es igual, toca «Cuadrar».";
       cuadre.hidden = false;
     }
@@ -916,7 +931,7 @@
       if (ids.length <= ocultados.cantidad && ids.every(function (id) { return yaVistos.has(id); })) return;
     }
     var total = lista.reduce(function (suma, m) { return suma + num(m.monto); }, 0);
-    $("prestamos-aviso-texto").textContent = "Tienes " + lista.length + " movimientos que parecen préstamos y no están en Deudas (por " +
+    marcarInterfaz($("prestamos-aviso-texto")).textContent = "Tienes " + lista.length + " movimientos que parecen préstamos y no están en Deudas (por " +
       dinero(total) + " en total). Registrarlos hace que el saldo y lo que debes o te deben queden bien.";
     prestamos.hidden = false;
   }
@@ -1041,8 +1056,8 @@
     var pr = desfaseInicio === 0 ? A.proyeccionPeriodo(movs, rango) : null;
     $("tarjeta-proyeccion").hidden = !pr;
     if (pr) {
-      $("proyeccion-valor").textContent = ocultos ? "$ ••••" : "Gastarías " + pesos.format(pr.gastosFinal);
-      $("proyeccion-nota").textContent = ocultos ? "" : "Vas gastando " + pesos.format(Math.round(pr.ritmoDiario)) + " al día. " +
+      marcarInterfaz($("proyeccion-valor")).textContent = ocultos ? "$ ••••" : "Gastarías " + pesos.format(pr.gastosFinal);
+      marcarInterfaz($("proyeccion-nota")).textContent = ocultos ? "" : "Vas gastando " + pesos.format(Math.round(pr.ritmoDiario)) + " al día. " +
         (pr.ingresos > 0 ? (pr.saldoFinal >= 0 ? "Te sobrarían " + pesos.format(pr.saldoFinal) + " al terminar." : "Te faltarían " + pesos.format(-pr.saldoFinal) + " para llegar a fin de periodo.") : "Quedan " + pr.diasRestantes + " días.");
     }
   }
@@ -1055,9 +1070,9 @@
       $("meta-barra").style.width = p + "%";
       $("meta-nota").textContent = meta.nombre + " • " + Math.round(p) + "%";
     } else {
-      $("meta-valor").textContent = "Sin metas";
+      marcarInterfaz($("meta-valor")).textContent = "Sin metas";
       $("meta-barra").style.width = "0";
-      $("meta-nota").textContent = "Crea una en Planes";
+      marcarInterfaz($("meta-nota")).textContent = "Crea una en Planes";
     }
     var ahora = new Date(), semana = inicioSemana(ahora), semanaPasada = new Date(semana);
     semanaPasada.setDate(semanaPasada.getDate() - 7);
@@ -1073,16 +1088,16 @@
     nota.className = "nota";
     if (gPasada > 0) {
       var cambio = ((gSemana - gPasada) / gPasada) * 100;
-      nota.textContent = (cambio <= 0 ? "Bajó " : "Subió ") + Math.abs(Math.round(cambio)) + "% vs la semana pasada";
+      marcarInterfaz(nota).textContent = (cambio <= 0 ? "Bajó " : "Subió ") + Math.abs(Math.round(cambio)) + "% vs la semana pasada";
       nota.classList.add(cambio <= 0 ? "bien" : "mal");
       $("semana-barra").style.width = Math.min(100, (gSemana / gPasada) * 100) + "%";
     } else {
-      nota.textContent = "Sin datos de la semana pasada";
+      marcarInterfaz(nota).textContent = "Sin datos de la semana pasada";
       $("semana-barra").style.width = gSemana ? "100%" : "0";
     }
     var g = $("grafico-semana"), max = Math.max.apply(null, dias.concat([1])), hoyIdx = (ahora.getDay() + 6) % 7;
     g.replaceChildren();
-    g.setAttribute("aria-label", "Gastos por día: " + DIAS.map(function (d, i) { return d + " " + dinero(dias[i]); }).join(", "));
+    marcarInterfaz(g).setAttribute("aria-label", "Gastos por día: " + DIAS.map(function (d, i) { return d + " " + dinero(dias[i]); }).join(", "));
     dias.forEach(function (v, i) {
       var d = el("div", "dia" + (i === hoyIdx ? " hoy" : i > hoyIdx ? " futuro" : ""));
       var col = el("div", "col"), barra = el("span");
@@ -1108,7 +1123,7 @@
       var interpretado = ocultos ? Parser.interpretar(f.texto) : null;
       var texto = ocultos ? (interpretado.ok ? interpretado.descripcion : "Registro común") : f.texto;
       var usar = el("button", null, "⚡ " + texto); usar.type = "button";
-      usar.title = "Guardar ahora: " + texto;
+      marcarInterfaz(usar).title = "Guardar ahora: " + texto;
       usar.addEventListener("click", function () {
         var r = Parser.interpretar(f.texto);
         if (!r.ok) { mensaje("rapido-mensaje", r.error, true); return; }
@@ -1137,11 +1152,11 @@
     if (!destino) cont.replaceChildren();
     if (!ocultos) cont.append(botonHabito("Revisar suscripciones con NOVA", revisarSuscripcionesNova));
     if (!s.lista.length) {
-      cont.append(el("p", "nota", "Cuando NOVA vea un cobro que se repite cada mes con el mismo nombre (Netflix, Spotify, el plan del celular, el arriendo…), aparece aquí con lo que suma al año."));
+      cont.append(el("p", "nota", "Cuando NOVA vea un cobro que se repite cada mes con el mismo nombre (Netflix, Spotify, el plan del celular, el arriendo…), aparece aquí con lo que suma al año.", true));
       return;
     }
     var res = el("div", "sus-resumen");
-    res.append(el("strong", null, dinero(s.mensual) + " al mes"), el("small", null, s.activas + (s.activas === 1 ? " pago que se repite" : " pagos que se repiten") + " · " + dinero(s.anual) + " al año"));
+    res.append(el("strong", null, dinero(s.mensual) + " al mes", true), el("small", null, s.activas + (s.activas === 1 ? " pago que se repite" : " pagos que se repiten") + " · " + dinero(s.anual) + " al año", true));
     cont.append(res);
     var ul = el("ul", "sus-lista");
     s.lista.forEach(function (x) {
@@ -1151,10 +1166,10 @@
       var txt = el("div", "sus-texto");
       txt.append(el("strong", null, x.nombre), el("small", null, x.cancelada
         ? "Hace rato no se cobra: ¿la cancelaste?"
-        : "Cada mes · próximo cobro " + fechaCorta.format(new Date(x.proximo))));
-      if (x.subio > 0) txt.append(el("span", "chip sus-subio", "▲ subió " + dinero(x.subio)));
+        : "Cada mes · próximo cobro " + fechaCorta.format(new Date(x.proximo)), true));
+      if (x.subio > 0) txt.append(el("span", "chip sus-subio", "▲ subió " + dinero(x.subio), true));
       var val = el("div", "sus-valor");
-      val.append(el("strong", null, dinero(x.monto)), el("small", null, x.cancelada ? x.veces + " cobros" : dinero(x.anual) + " al año"));
+      val.append(el("strong", null, dinero(x.monto)), el("small", null, x.cancelada ? x.veces + " cobros" : dinero(x.anual) + " al año", true));
       li.append(pintarIcono(el("span", "mov-icono"), c), txt, val);
       function ver() { abrirBusqueda({ texto: x.nombre, tipo: "gasto" }); }
       li.addEventListener("click", ver);
@@ -1179,11 +1194,11 @@
 
   function pintarTotalCompras(lista) {
     var r = A.totalLista(lista.items, lista.presupuesto);
-    $("compras-total").textContent = "Total estimado: " + dinero(r.total) + " · Comprado: " + dinero(r.comprado);
+    marcarInterfaz($("compras-total")).textContent = "Total estimado: " + dinero(r.total) + " · Comprado: " + dinero(r.comprado);
     $("compras-barra").hidden = ocultos || !lista.presupuesto;
     $("compras-barra").value = ocultos ? 0 : r.porcentaje;
     $("compras-saldo").hidden = !lista.presupuesto;
-    $("compras-saldo").textContent = ocultos ? "Presupuesto: " + dinero(lista.presupuesto) :
+    marcarInterfaz($("compras-saldo")).textContent = ocultos ? "Presupuesto: " + dinero(lista.presupuesto) :
       (r.saldo < 0 ? "Te pasas por " : "Te quedan ") + dinero(Math.abs(r.saldo)) + " de " + dinero(lista.presupuesto);
   }
 
@@ -1197,7 +1212,7 @@
     pintarTotalCompras(lista);
     var ul = $("compras-items");
     ul.replaceChildren();
-    if (!lista.items.length) ul.append(el("li", "nota", "Aún no has agregado productos."));
+    if (!lista.items.length) ul.append(el("li", "nota", "Aún no has agregado productos.", true));
     lista.items.forEach(function (item) {
       var li = el("li"), etiqueta = el("label", "casilla"), casilla = el("input");
       casilla.type = "checkbox"; casilla.checked = item.comprado;
@@ -1210,11 +1225,11 @@
         guardarLocal(claveCompras(), actual);
         pintarTotalCompras(actual);
       });
-      var quitar = el("button", "enlace", "Quitar");
+      var quitar = el("button", "enlace", "Quitar", true);
       quitar.type = "button";
       quitar.setAttribute("aria-label", "Quitar " + item.nombre);
       quitar.addEventListener("click", function () {
-        if (!confirm("¿Quitar «" + item.nombre + "» de la lista?")) return;
+        if (!confirm(traducirInterfaz("¿Quitar «" + item.nombre + "» de la lista?"))) return;
         var actual = leerCompras();
         actual.items = actual.items.filter(function (x) { return x.id !== item.id; });
         guardarCompras(actual);
@@ -1226,7 +1241,7 @@
   $("form-compras-presupuesto").addEventListener("submit", function (e) {
     e.preventDefault();
     var monto = leerValor($("compras-presupuesto").value);
-    if (!Number.isFinite(monto) || monto < 0) return mensaje("compras-mensaje", "Escribe un presupuesto válido.", true);
+    if (!Number.isFinite(monto) || monto < 0) return mensajeInterfaz("compras-mensaje", "Escribe un presupuesto válido.", true);
     var lista = leerCompras();
     lista.presupuesto = monto;
     guardarCompras(lista);
@@ -1237,7 +1252,7 @@
   $("form-compras-item").addEventListener("submit", function (e) {
     e.preventDefault();
     var nombre = $("compras-nombre").value.trim(), precio = leerValor($("compras-precio").value);
-    if (!nombre || !Number.isFinite(precio) || precio < 0) return mensaje("compras-mensaje", "Escribe el nombre y un precio válido.", true);
+    if (!nombre || !Number.isFinite(precio) || precio < 0) return mensajeInterfaz("compras-mensaje", "Escribe el nombre y un precio válido.", true);
     var lista = leerCompras();
     lista.items.push({ id: idLocal(), nombre: nombre, precio: precio, comprado: false });
     guardarCompras(lista);
@@ -1249,18 +1264,18 @@
   function leerPruebas() { return leerLocal(claveComodidad("pruebas-gratis"), []); }
 
   function filaPrueba(prueba, texto) {
-    var li = el("li"), boton = el("button", "enlace", "Ya la cancelé");
+    var li = el("li"), boton = el("button", "enlace", "Ya la cancelé", true);
     boton.type = "button";
-    boton.setAttribute("aria-label", "Ya la cancelé: " + prueba.nombre);
+    marcarInterfaz(boton).setAttribute("aria-label", "Ya la cancelé: " + prueba.nombre);
     boton.addEventListener("click", function () {
-      if (!confirm("¿Quitar el recordatorio de «" + prueba.nombre + "»?")) return;
+      if (!confirm(traducirInterfaz("¿Quitar el recordatorio de «" + prueba.nombre + "»?"))) return;
       guardarLocal(claveComodidad("pruebas-gratis"), leerPruebas().filter(function (x) { return x.id !== prueba.id; }));
       pintarPruebasGratis();
       pintarInicio();
       pintarAnalisis();
       toast("Recordatorio quitado");
     });
-    li.append(el("span", null, texto), boton);
+    li.append(el("span", null, texto, true), boton);
     return li;
   }
 
@@ -1277,7 +1292,7 @@
     e.preventDefault();
     var nombre = $("prueba-nombre").value.trim(), fecha = $("prueba-fecha").value;
     if (!nombre || !Number.isFinite(A.diaDePrueba(fecha)) || fecha < A.claveDia(new Date())) {
-      return mensaje("prueba-mensaje", "Escribe el nombre y una fecha de hoy en adelante.", true);
+      return mensajeInterfaz("prueba-mensaje", "Escribe el nombre y una fecha de hoy en adelante.", true);
     }
     var pruebas = leerPruebas();
     pruebas.push({ id: idLocal(), nombre: nombre, fecha: fecha });
@@ -1356,12 +1371,12 @@
   function pintarRegistroPatrimonio() {
     var inversiones = Inv.resumenInversiones(registroEnMoneda("inversiones"));
     var bienes = registroEnMoneda("bienes"), hoy = new Date();
-    $("inversiones-total").textContent = inversiones.inversiones.length ?
+    marcarInterfaz($("inversiones-total")).textContent = inversiones.inversiones.length ?
       "Invertido " + dinero(inversiones.totalInvertido) + " · Valor actual " + dinero(inversiones.totalActual) : "";
     pintarLista("inversiones", inversiones.inversiones, "Aún no tienes inversiones.", function (item) {
       var balance = item.ganancia > 0 ? "Ganancia " : item.ganancia < 0 ? "Pérdida " : "Sin cambios ";
       var fecha = item.fechaVencimiento ? " · Vence el " + fechaCorta.format(parteFechaLocal(item.fechaVencimiento)) : "";
-      return Inv.TIPOS[item.tipo] + fecha + " · Invertido " + dinero(item.valorInvertido) + " · Actual " + dinero(item.valorActual) +
+      return traducirInterfaz(Inv.TIPOS[item.tipo]) + fecha + " · Invertido " + dinero(item.valorInvertido) + " · Actual " + dinero(item.valorActual) +
         " · " + (ocultos ? "••••" : balance + dinero(Math.abs(item.ganancia)) + " (" + item.gananciaPct.toLocaleString("es-CO", { maximumFractionDigits: 2 }) + " %)");
     });
     pintarLista("bienes", bienes, "Aún no tienes bienes.", function (item) {
@@ -1371,12 +1386,12 @@
     function pintarLista(tipo, lista, textoVacio, detalle) {
       var ul = $("lista-" + tipo);
       ul.replaceChildren();
-      if (!lista.length) ul.append(el("li", "nota", textoVacio));
+      if (!lista.length) ul.append(el("li", "nota", textoVacio, true));
       lista.forEach(function (item) {
-        var li = el("li"), texto = el("span", "mov-texto"), editar = el("button", "mini", "Editar");
-        texto.append(el("strong", null, item.nombre), el("small", null, detalle(item)));
+        var li = el("li"), texto = el("span", "mov-texto"), editar = el("button", "mini", "Editar", true);
+        texto.append(el("strong", null, item.nombre), el("small", null, detalle(item), true));
         editar.type = "button";
-        editar.setAttribute("aria-label", "Editar " + item.nombre);
+        marcarInterfaz(editar).setAttribute("aria-label", "Editar " + item.nombre);
         editar.addEventListener("click", function () { abrirRegistroPatrimonio(tipo, item); });
         li.append(texto, editar);
         ul.append(li);
@@ -1385,7 +1400,7 @@
   }
 
   function abrirRegistroPatrimonio(tipo, item) {
-    if (ocultos) return mensaje(tipo + "-mensaje", "Muestra los montos para agregar o editar un registro.", true);
+    if (ocultos) return mensajeInterfaz(tipo + "-mensaje", "Muestra los montos para agregar o editar un registro.", true);
     mensaje(tipo + "-mensaje", "");
     var anterior = item || {}, moneda = monedaVista, cuenta = fuente;
     var inversion = tipo === "inversiones", objeto = inversion ? "inversión" : "bien";
@@ -1404,7 +1419,7 @@
         { clave: "pctAnual", etiqueta: "Depreciación anual (%)", tipo: "decimal", valor: item ? item.pctAnual : 10, requerido: true }
       );
     }
-    abrirEditor({
+    abrirEditor({ traducir: true,
       titulo: (item ? "Editar " : "Agregar ") + objeto,
       campos: campos,
       protegerMontos: true,
@@ -1503,11 +1518,11 @@
     var salida = $("simulacion-resultado");
     salida.textContent = "";
     $("simulacion-campos").hidden = ocultos;
-    if (ocultos) { salida.textContent = "Muestra los valores para simular."; return null; }
+    if (ocultos) { marcarInterfaz(salida).textContent = "Muestra los valores para simular."; return null; }
     var valor = $("simulacion-valor").valueAsNumber;
     if (!Number.isFinite(valor)) return null;
     var movs = ultimosTresMeses();
-    if (!movs.length) { salida.textContent = "Aún no hay movimientos de los últimos 3 meses completos."; return null; }
+    if (!movs.length) { marcarInterfaz(salida).textContent = "Aún no hay movimientos de los últimos 3 meses completos."; return null; }
     var t = A.totales(movs);
     var arriendo = movs.filter(function (m) {
       return m.tipo === "gasto" && /\b(arriendo|alquiler|renta)\b/.test(A.sinTildes(m.descripcion));
@@ -1526,7 +1541,7 @@
     };
     var r = NovaHerramientas.simular(tipo, valor, base);
     if (!r) {
-      salida.textContent = tipo === "arriendo" && !base.arriendo ? "No encontré un gasto de arriendo en esos meses." :
+      marcarInterfaz(salida).textContent = tipo === "arriendo" && !base.arriendo ? "No encontré un gasto de arriendo en esos meses." :
         tipo === "ingreso" && !base.ingresoPrincipal ? "No hay ingresos en esos meses." :
         tipo === "ingreso" ? "Ingresa un número entero de meses mayor que cero." : "Ingresa un valor válido mayor que cero.";
       return null;
@@ -1568,7 +1583,7 @@
     var ul = $("lista-limites");
     ul.replaceChildren();
     $("planes-vacio").hidden = !!(datos.limites.length || datos.metas.length);
-    if (!datos.limites.length) ul.append(el("li", "vacio", enEspacioAjeno() ? "Sin límites." : "Sin límites. Crea uno para controlar cuánto gastas en una categoría."));
+    if (!datos.limites.length) ul.append(el("li", "vacio", enEspacioAjeno() ? "Sin límites." : "Sin límites. Crea uno para controlar cuánto gastas en una categoría.", true));
     datos.limites.forEach(function (l) {
       var c = l.categoria_id != null ? categoria(l.categoria_id) : null;
       var e = estadoLimite(l), limite = num(l.monto), p = Math.min(100, (e.gastado / limite) * 100);
@@ -1576,14 +1591,14 @@
       var cab = el("div", "limite-cabeza");
       var ic = pintarIcono(el("span", "mov-icono chico"), c || { icono: "otro", color: "#2ee06f" });
       var txt = el("div", "mov-texto");
-      txt.append(el("strong", null, c ? c.nombre : "Todas las categorías"),
-        el("small", null, Periodos.CICLOS[l.ciclo] + (l.recurrente ? " · se renueva" : "") + " · " + A.nombrePeriodo(l.ciclo, e.rango)));
+      txt.append(el("strong", null, c ? c.nombre : "Todas las categorías", !c),
+        el("small", null, Periodos.CICLOS[l.ciclo] + (l.recurrente ? " · se renueva" : "") + " · " + A.nombrePeriodo(l.ciclo, e.rango), true));
       cab.append(ic, txt, el("strong", null, Math.round(p) + "%"));
       var barra = el("div", "barra"), s = el("span"); s.style.width = p + "%"; barra.append(s);
       if (e.gastado > limite) s.classList.add("excedido");
       var resto = limite - e.gastado;
       var nota = el("span", "nota" + (resto < 0 ? " mal" : resto / limite < 0.15 ? " mal" : ""),
-        !e.vigente ? "Este límite ya terminó." : dinero(e.gastado) + " de " + dinero(limite) + " · " + (resto >= 0 ? "te quedan " + dinero(resto) : "te pasaste por " + dinero(-resto)));
+        !e.vigente ? "Este límite ya terminó." : dinero(e.gastado) + " de " + dinero(limite) + " · " + (resto >= 0 ? "te quedan " + dinero(resto) : "te pasaste por " + dinero(-resto)), true);
       li.append(cab, barra, nota);
       if (!enEspacioAjeno()) {
         li.tabIndex = 0; li.setAttribute("role", "button");
@@ -1598,7 +1613,7 @@
   function pintarMetas() {
     var ul = $("lista-metas");
     ul.replaceChildren();
-    if (!datos.metas.length) ul.append(el("li", "vacio", "Todavía no tienes metas."));
+    if (!datos.metas.length) ul.append(el("li", "vacio", "Todavía no tienes metas.", true));
     datos.metas.forEach(function (m) {
       var compartida = m.espacio_id != null;
       if (compartida) m.ahorrado = Esp.totalMeta(m, datos.metas_aportes);
@@ -1609,8 +1624,8 @@
       var barra = el("div", "barra"), s = el("span"); s.style.width = p + "%"; barra.append(s);
       var etiquetaAbono;
       var abono = el("form", "meta-abono");
-      var inp = el("input"); inp.inputMode = "numeric"; inp.placeholder = "Abonar, ej. 50 mil"; inp.setAttribute("aria-label", "Valor a abonar a " + m.nombre);
-      var ok = el("button", "primario", "Abonar"); ok.type = "submit";
+      var inp = el("input"); inp.inputMode = "numeric"; marcarInterfaz(inp).placeholder = "Abonar, ej. 50 mil"; marcarInterfaz(inp).setAttribute("aria-label", "Valor a abonar a " + m.nombre);
+      var ok = el("button", "primario", "Abonar", true); ok.type = "submit";
       function borrarMeta() {
         var origen = fuente, vista = datos, entrada = aPapelera("metas", m);
         return origen.borrar("metas", m.id).then(function () {
@@ -1626,10 +1641,10 @@
       }
       var confirmarMeta = "¿Borrar la meta «" + m.nombre + "»?" +
         (compartida && datos.metas_aportes.some(function (a) { return a.meta_id === m.id; }) ? " Sus aportes se borrarán al eliminarla." : "");
-      var del = el("button", "peligro", "Borrar"); del.type = "button";
-      var edit = el("button", "mini", "✏️ Editar"); edit.type = "button";
+      var del = el("button", "peligro", "Borrar", true); del.type = "button";
+      var edit = el("button", "mini", "✏️ Editar", true); edit.type = "button";
       edit.addEventListener("click", function () {
-        abrirEditor({
+        abrirEditor({ traducir: true,
           titulo: "Editar meta",
           campos: [{ clave: "nombre", etiqueta: "¿Para qué ahorras?", tipo: "texto", valor: m.nombre, requerido: true, max: 60 }, { clave: "objetivo", etiqueta: "¿Cuánto necesitas?", tipo: "plata", valor: num(m.objetivo) }, { clave: "ahorrado", etiqueta: "Lo que llevas ahorrado", tipo: "plata", valor: num(m.ahorrado), permiteCero: true }, { clave: "fecha_limite", etiqueta: "¿Para cuándo? (opcional)", tipo: "fecha", valor: m.fecha_limite }].filter(function (campo) { return !compartida || campo.clave !== "ahorrado"; }),
           guardar: function (v) {
@@ -1645,10 +1660,10 @@
         });
       });
       if (compartida) {
-        etiquetaAbono = el("label", "nota", "Valor a abonar");
+        etiquetaAbono = el("label", "nota", "Valor a abonar", true);
         inp.id = "comp-abono-" + m.id;
         etiquetaAbono.htmlFor = inp.id;
-        abono.setAttribute("aria-label", "Abonar a " + m.nombre);
+        marcarInterfaz(abono).setAttribute("aria-label", "Abonar a " + m.nombre);
       }
       abono.append(inp, ok);
       if (!enEspacioAjeno()) abono.append(edit, del);
@@ -1671,7 +1686,7 @@
         }).catch(function (err) { mensaje("meta-mensaje", err.message, true); }).finally(function () { ok.disabled = false; });
       });
       del.addEventListener("click", function () {
-        if (!confirm(confirmarMeta)) return;
+        if (!confirm(traducirInterfaz(confirmarMeta))) return;
         del.disabled = true;
         Promise.resolve().then(borrarMeta).then(function (guardada) {
           pintar();
@@ -1691,7 +1706,7 @@
         var aportes = Esp.aportesPorPersona(m, datos.metas_aportes, nombresDelEspacio(espacioActual()));
         li.append(el("p", "nota", aportes.length ? "Aportes: " + aportes.map(function (a) {
           return a.nombre + " " + dinero(a.total);
-        }).join(" · ") : "Todavía no hay aportes."));
+        }).join(" · ") : "Todavía no hay aportes.", true));
         li.append(etiquetaAbono);
         li.append(abono);
         var editables = datos.metas_aportes.filter(function (a) {
@@ -1707,15 +1722,15 @@
 
   function listaAportesEditables(meta, aportes) {
     var detalle = el("details"), lista = el("ul", "lista-simple");
-    detalle.append(el("summary", "nota", "Ver aportes que puedes borrar"), lista);
+    detalle.append(el("summary", "nota", "Ver aportes que puedes borrar", true), lista);
     aportes.forEach(function (a) {
       var fila = el("li", "esp-fila");
       var texto = dinero(num(a.monto)) + (a.fecha ? " · " + fechaCorta.format(new Date(a.fecha)) : "");
-      var borrar = el("button", "peligro", "Borrar aporte");
+      var borrar = el("button", "peligro", "Borrar aporte", true);
       borrar.type = "button";
-      borrar.setAttribute("aria-label", "Borrar aporte de " + texto + " a " + meta.nombre);
+      marcarInterfaz(borrar).setAttribute("aria-label", "Borrar aporte de " + texto + " a " + meta.nombre);
       borrar.addEventListener("click", function () {
-        if (!confirm("¿Borrar este aporte a «" + meta.nombre + "»?")) return;
+        if (!confirm(traducirInterfaz("¿Borrar este aporte a «" + meta.nombre + "»?"))) return;
         var origen = fuente, vista = datos, entrada;
         try { entrada = aPapelera("metas_aportes", a); } catch (err) { return mensaje("meta-mensaje", err.message, true); }
         borrar.disabled = true;
@@ -1745,7 +1760,7 @@
   function pintarFechaMeta() {
     var aporte = leerValor($("meta-aporte").value);
     var calculo = calcularFechaMeta(leerValor($("meta-objetivo").value), aporte);
-    $("meta-aporte-nota").textContent = calculo && !ocultos ?
+    marcarInterfaz($("meta-aporte-nota")).textContent = calculo && !ocultos ?
       "Con " + dinero(aporte) + " al mes llegarías en " + fechaMes.format(parteFechaLocal(calculo.fecha)) +
       " (" + textoMeses(calculo.meses) + ")" : "";
   }
@@ -1757,15 +1772,15 @@
     e.preventDefault();
     if (enEspacioAjeno()) return toast(avisoSoloDuena);
     var nombre = $("meta-nombre").value.trim(), objetivo = leerValor($("meta-objetivo").value);
-    if (!nombre) return mensaje("meta-mensaje", "Escribe para qué ahorras.", true);
-    if (!(objetivo > 0)) return mensaje("meta-mensaje", "No entendí el valor. Escribe por ejemplo 2 millones.", true);
+    if (!nombre) return mensajeInterfaz("meta-mensaje", "Escribe para qué ahorras.", true);
+    if (!(objetivo > 0)) return mensajeInterfaz("meta-mensaje", "No entendí el valor. Escribe por ejemplo 2 millones.", true);
     var fecha = $("meta-fecha").value;
     if (!fecha) {
       var calculo = calcularFechaMeta(objetivo, leerValor($("meta-aporte").value));
       if (calculo) fecha = calculo.fecha;
     }
     fuente.crear("metas", Object.assign({ nombre: nombre, objetivo: objetivo }, fecha ? { fecha_limite: fecha } : {})).then(function (m) {
-      datos.metas.push(m); e.target.reset(); pintarFechaMeta(); mensaje("meta-mensaje", "Meta creada."); pintar();
+      datos.metas.push(m); e.target.reset(); pintarFechaMeta(); mensajeInterfaz("meta-mensaje", "Meta creada."); pintar();
     }).catch(function (err) { mensaje("meta-mensaje", err.message, true); });
   });
 
@@ -1813,7 +1828,7 @@
     $("form-deseo").hidden = ocultos;
     ul.replaceChildren();
     if (!lista.items.length) {
-      ul.append(el("li", "nota", "Todavía no tienes deseos. Agrega algo que quieras comprar y NOVA te dice si te alcanza."));
+      ul.append(el("li", "nota", "Todavía no tienes deseos. Agrega algo que quieras comprar y NOVA te dice si te alcanza.", true));
       return;
     }
     var disponible = saldoDisponibleAhorros().saldo, ahorro = ahorroMensualDeseos(new Date());
@@ -1824,7 +1839,7 @@
         var r = NovaHerramientas.alcanzaDeseo(d.precio, disponible, ahorro);
         var texto = r.alcanza ? "✅ Sí te alcanza con lo que tienes disponible" :
           "Te faltan " + dinero(r.falta) + (r.meses === null ? "" : ". A tu ritmo de ahorro llegas en " + textoMeses(r.meses));
-        li.append(el("p", "nota", "¿Me alcanza? " + texto));
+        li.append(el("p", "nota", "¿Me alcanza? " + texto, true));
       }
       var meta = botonHabito("Pasar a meta", function () {
         if (estadoDeseoAMeta.has(d.id)) return;
@@ -1838,7 +1853,7 @@
           if (origen !== fuente || clave !== claveDeseos()) return;
           if (!datos.metas.some(function (x) { return x.id === m.id; })) datos.metas.push(m);
           if (guardado) toast("Ahora es una meta");
-          else mensaje("deseo-mensaje", "La meta se creó, pero no se pudo quitar el deseo de este dispositivo.", true);
+          else mensajeInterfaz("deseo-mensaje", "La meta se creó, pero no se pudo quitar el deseo de este dispositivo.", true);
           pintar();
         }).catch(function (err) {
           if (estadoDeseoAMeta.get(d.id) === "creando") estadoDeseoAMeta.delete(d.id);
@@ -1848,7 +1863,7 @@
         });
       });
       function quitar(texto) {
-        if (!quitarDeseo(origen, clave, d.id)) return mensaje("deseo-mensaje", "No se pudo guardar en este dispositivo.", true);
+        if (!quitarDeseo(origen, clave, d.id)) return mensajeInterfaz("deseo-mensaje", "No se pudo guardar en este dispositivo.", true);
         estadoDeseoAMeta.delete(d.id);
         mensaje("deseo-mensaje", "");
         pintarDeseos();
@@ -1856,10 +1871,10 @@
       }
       var comprada = botonHabito("Ya la compré", function () { quitar("Compra marcada"); });
       var borrar = botonHabito("Quitar", function () {
-        if (confirm("¿Quitar «" + d.nombre + "» de la lista?")) quitar("Deseo quitado");
+        if (confirm(traducirInterfaz("¿Quitar «" + d.nombre + "» de la lista?"))) quitar("Deseo quitado");
       });
       var comparar = botonHabito("Comparar precios", function () { llenarComparacion(d.nombre, d.precio); });
-      comparar.setAttribute("aria-label", "Comparar precios · " + d.nombre);
+      marcarInterfaz(comparar).setAttribute("aria-label", "Comparar precios · " + d.nombre);
       meta.hidden = compartido(espacioActual());
       [meta, comprada, borrar].forEach(function (boton) {
         boton.disabled = estadoDeseoAMeta.get(d.id) === "creando" ||
@@ -1876,14 +1891,14 @@
     e.preventDefault();
     if (ocultos) return;
     var nombre = $("deseo-nombre").value.trim(), precio = leerValor($("deseo-precio").value);
-    if (!nombre) return mensaje("deseo-mensaje", "Escribe qué quieres comprar.", true);
-    if (!Number.isFinite(precio) || precio <= 0) return mensaje("deseo-mensaje", "Escribe un precio válido.", true);
+    if (!nombre) return mensajeInterfaz("deseo-mensaje", "Escribe qué quieres comprar.", true);
+    if (!Number.isFinite(precio) || precio <= 0) return mensajeInterfaz("deseo-mensaje", "Escribe un precio válido.", true);
     var clave = claveDeseos(), lista = leerDeseos(fuente, clave);
-    if (lista.items.length >= 50) return mensaje("deseo-mensaje", "Puedes guardar hasta 50 deseos.", true);
+    if (lista.items.length >= 50) return mensajeInterfaz("deseo-mensaje", "Puedes guardar hasta 50 deseos.", true);
     lista.items.push({ id: idLocal(), nombre: nombre, precio: precio, creado: new Date().toISOString() });
-    if (!guardarDeseos(fuente, clave, lista)) return mensaje("deseo-mensaje", "No se pudo guardar en este dispositivo.", true);
+    if (!guardarDeseos(fuente, clave, lista)) return mensajeInterfaz("deseo-mensaje", "No se pudo guardar en este dispositivo.", true);
     e.target.reset();
-    mensaje("deseo-mensaje", "Deseo agregado.");
+    mensajeInterfaz("deseo-mensaje", "Deseo agregado.");
     pintarDeseos();
   });
 
@@ -1922,10 +1937,10 @@
     var topeEscrito = $("comparar-tope").value;
     var tope = /^[$\s]*[-−]/.test(topeEscrito) ? null : leerValor(topeEscrito);
     var pregunta = NovaHerramientas.preguntaComparacion(producto, tope);
-    if (!pregunta) return mensaje("comparar-mensaje", "Escribe qué quieres comprar (por ejemplo: televisor de 55 pulgadas).", true);
-    if (!enLinea()) return mensaje("comparar-mensaje", "Sin internet: la IA necesita conexión.", true);
+    if (!pregunta) return mensajeInterfaz("comparar-mensaje", "Escribe qué quieres comprar (por ejemplo: televisor de 55 pulgadas).", true);
+    if (!enLinea()) return mensajeInterfaz("comparar-mensaje", "Sin internet: la IA necesita conexión.", true);
     if ((!fuente || !fuente.demo) && !iaDisponible()) {
-      return mensaje("comparar-mensaje", "La IA no está disponible ahora mismo.", true);
+      return mensajeInterfaz("comparar-mensaje", "La IA no está disponible ahora mismo.", true);
     }
     mensaje("comparar-mensaje", "");
     if (fuente && !fuente.demo) {
@@ -1946,7 +1961,7 @@
     if (enEspacioAjeno()) return toast(avisoSoloDuena);
     limiteActual = l || null;
     limiteCategoria = l ? l.categoria_id : null;
-    $("lim-titulo").textContent = l ? "Editar límite" : "Nuevo límite";
+    marcarInterfaz($("lim-titulo")).textContent = l ? "Editar límite" : "Nuevo límite";
     $("lim-monto").value = l ? pesos.format(num(l.monto)) : "";
     var sel = $("lim-ciclo");
     sel.replaceChildren();
@@ -1962,7 +1977,8 @@
   function pintarLimiteCategoria() {
     var c = limiteCategoria != null ? categoria(limiteCategoria) : null;
     pintarIcono($("lim-cat-icono"), c || { icono: "otro", color: "#2ee06f" });
-    $("lim-cat-nombre").textContent = c ? c.nombre : "Todas las categorías";
+    $("lim-cat-nombre").toggleAttribute("data-traducir", !c);
+    marcarInterfaz($("lim-cat-nombre")).textContent = c ? c.nombre : "Todas las categorías";
   }
   function pintarLimiteRango() {
     var c = $("lim-ciclo").value, r = Periodos.periodo(c);
@@ -1977,7 +1993,7 @@
     e.preventDefault();
     if (enEspacioAjeno()) return toast(avisoSoloDuena);
     var monto = leerValor($("lim-monto").value);
-    if (!(monto > 0)) return mensaje("lim-mensaje", "Escribe el límite, por ejemplo 400 mil.", true);
+    if (!(monto > 0)) return mensajeInterfaz("lim-mensaje", "Escribe el límite, por ejemplo 400 mil.", true);
     var fila = { monto: monto, categoria_id: limiteCategoria, ciclo: $("lim-ciclo").value, recurrente: $("lim-recurrente").checked };
     var op = limiteActual ? fuente.actualizar("limites", limiteActual.id, fila) : fuente.crear("limites", fila);
     op.then(function (l) {
@@ -1986,7 +2002,7 @@
     }).catch(function (err) { mensaje("lim-mensaje", err.message, true); });
   });
   $("lim-borrar").addEventListener("click", function () {
-    if (!limiteActual || !confirm("¿Borrar este límite?")) return;
+    if (!limiteActual || !confirm(traducirInterfaz("¿Borrar este límite?"))) return;
     var id = limiteActual.id;
     fuente.borrar("limites", id).then(function () {
       datos.limites = datos.limites.filter(function (x) { return x.id !== id; });
@@ -2079,7 +2095,7 @@
     var pest = $("analisis-ciclos");
     pest.replaceChildren();
     Object.keys(Periodos.CICLOS).forEach(function (c) {
-      var b = el("button", null, Periodos.CICLOS[c]); b.type = "button";
+      var b = el("button", null, Periodos.CICLOS[c], true); b.type = "button";
       b.setAttribute("aria-pressed", String(c === ciclo));
       b.addEventListener("click", function () { cicloAnalisis = c; guardarLocal("nova-ciclo-analisis", c); desfaseAnalisis = 0; pintarAnalisis(); });
       pest.append(b);
@@ -2141,7 +2157,7 @@
   });
 
   function botonHabito(texto, accion) {
-    var b = el("button", "mini", texto);
+    var b = el("button", "mini", texto, true);
     b.type = "button";
     b.addEventListener("click", accion);
     return b;
@@ -2182,8 +2198,8 @@
   function wRacha(art) {
     var r = A.rachaDias(datos.movimientos, new Date()), hito = A.hitoDeRacha(r.record);
     titulo(art, "🔥 Tu racha");
-    art.append(el("strong", null, r.actual + (r.actual === 1 ? " día seguido" : " días seguidos")),
-      el("p", "nota", "Récord de " + r.record + (r.record === 1 ? " día" : " días")));
+    art.append(el("strong", null, r.actual + (r.actual === 1 ? " día seguido" : " días seguidos"), true),
+      el("p", "nota", "Récord de " + r.record + (r.record === 1 ? " día" : " días"), true));
     if (hito) art.append(el("p", "insignia-racha", hito.emoji + " " + hito.dias + " días · " + hito.mensaje));
   }
 
@@ -2194,7 +2210,7 @@
     var lista = el("ul", "lista-local");
     pagos.forEach(function (p) {
       var texto = (p.dias === 0 ? "Hoy vence: " : "Mañana vence: ") + (p.programado.descripcion || "Pago programado");
-      lista.append(el("li", null, texto + (ocultos ? "" : " (" + dinero(num(p.programado.monto)) + ")")));
+      lista.append(el("li", null, texto + (ocultos ? "" : " (" + dinero(num(p.programado.monto)) + ")"), true));
     });
     art.append(lista);
   }
@@ -2205,7 +2221,7 @@
     var pct = cfg && cfg.pct || 10;
     titulo(art, "Hoy te pagan: ¿anotamos tu sueldo?");
     art.append(botonHabito("Anotar ingreso", function () { abrirRegistro({ tipo: "ingreso" }); }),
-      el("p", "nota", "Págate primero. Puedes apartar el " + pct + " % para una meta cuando recibas tu sueldo."),
+      el("p", "nota", "Págate primero. Puedes apartar el " + pct + " % para una meta cuando recibas tu sueldo.", true),
       botonHabito("Ir a Apartar al cobrar", function () {
         ir("ajustes");
         $("apartar-activo").focus({ preventScroll: true });
@@ -2244,9 +2260,9 @@
   function wResumenCompras(art) {
     var r = A.resumenCalificaciones(datos.movimientos, calificacionesCompras());
     titulo(art, "Compras calificadas");
-    art.append(el("p", "nota", r.total + (r.total === 1 ? " compra calificada" : " compras calificadas")));
+    art.append(el("p", "nota", r.total + (r.total === 1 ? " compra calificada" : " compras calificadas"), true));
     if (!r.noValieron.length) return;
-    art.append(el("strong", null, "Compras que no valieron la pena"));
+    art.append(el("strong", null, "Compras que no valieron la pena", true));
     var lista = el("ul", "lista-simple habito-texto");
     r.noValieron.forEach(function (m) {
       lista.append(el("li", "nota", nombreCompra(m) + " · " + A.nombreDia(m.fecha) + " · " + dinero(num(m.monto))));
@@ -2257,12 +2273,12 @@
   function wSugerenciasAhorro(art) {
     titulo(art, "Sugerencias para bajar gastos");
     var propuestas = A.sugerenciasAhorro(datos.movimientos, new Date(), datos.categorias);
-    if (!propuestas.length) return art.append(el("p", "nota", "Cuando anotes gastos este mes, verás ideas para ahorrar."));
+    if (!propuestas.length) return art.append(el("p", "nota", "Cuando anotes gastos este mes, verás ideas para ahorrar.", true));
     var lista = el("ul", "lista-simple");
     propuestas.forEach(function (r) {
       var li = el("li", "habito-texto");
       li.append(el("strong", null, nombreCategoriaVisible(r.categoriaId)), el("p", "nota", r.consejo),
-        el("p", "nota", "Si bajas el gasto un 10 %, ahorrarías " + dinero(r.ahorro) + " al mes."));
+        el("p", "nota", "Si bajas el gasto un 10 %, ahorrarías " + dinero(r.ahorro) + " al mes.", true));
       lista.append(li);
     });
     art.append(lista);
@@ -2280,10 +2296,10 @@
     titulo(art, "Fondo de emergencia");
     var disponible = saldoDisponibleAhorros();
     var r = A.fondoEmergencia(datos.movimientos, disponible.saldo, new Date());
-    if (!r) return art.append(el("p", "nota", "Faltan gastos registrados en los últimos 3 meses completos."));
-    art.append(el("p", "nota", "Gasto promedio de los últimos 3 meses completos · " + dinero(r.gastoMensual)),
+    if (!r) return art.append(el("p", "nota", "Faltan gastos registrados en los últimos 3 meses completos.", true));
+    art.append(el("p", "nota", "Gasto promedio de los últimos 3 meses completos · " + dinero(r.gastoMensual), true),
       el("p", "nota", (disponible.tieneAhorro ? "Disponible en ahorros y efectivo" : "Disponible en cuentas sin crédito") +
-        " · " + dinero(r.saldoDisponible)));
+        " · " + dinero(r.saldoDisponible), true));
     r.metas.forEach(function (meta) {
       var nombre = "Meta de " + meta.meses + " meses";
       art.append(el("strong", null, nombre + " · " + dinero(meta.monto)));
@@ -2294,7 +2310,7 @@
         barra.setAttribute("aria-label", nombre);
         art.append(barra);
       }
-      art.append(el("p", "nota", meta.falta > 0 ? "Te faltan " + dinero(meta.falta) : "Meta alcanzada"));
+      art.append(el("p", "nota", meta.falta > 0 ? "Te faltan " + dinero(meta.falta) : "Meta alcanzada", true));
     });
   }
 
@@ -2303,14 +2319,14 @@
     var movs = datos.movimientos.map(function (m) {
       return Object.assign({}, m, { categoria: nombreCategoria(m.categoria_id) });
     });
-    art.append(el("p", "nota", "Incluye lo que llevas registrado del mes en curso."));
+    art.append(el("p", "nota", "Incluye lo que llevas registrado del mes en curso.", true));
     A.serviciosPorMes(movs, new Date()).forEach(function (servicio) {
       var meses = servicio.meses.map(function (mes) {
         return A.nombreCorto("mensual", mes) + " " + dinero(mes.total);
       });
       var cambio = servicio.diferencia > 0 ? "Subió" : servicio.diferencia < 0 ? "Bajó" : "Sin cambio";
       art.append(el("strong", null, servicio.nombre), el("p", "nota", meses.join(" · ")),
-        el("p", "nota", cambio + " frente al mes anterior"));
+        el("p", "nota", cambio + " frente al mes anterior", true));
     });
   }
 
@@ -2329,10 +2345,10 @@
     titulo(art, "Tus gastos hormiga del mes");
     var lista = el("ul", "lista-simple"), total = 0;
     grupos.forEach(function (g) {
-      lista.append(el("li", "nota", "🐜 " + g.nombre + " · " + g.veces + " veces · " + dinero(g.total)));
+      lista.append(el("li", "nota", "🐜 " + g.nombre + " · " + g.veces + " veces · " + dinero(g.total), true));
       total += g.total;
     });
-    art.append(lista, el("p", "nota", "Sumados son " + dinero(total) + ": pequeño por pedazo, grande al final del mes."));
+    art.append(lista, el("p", "nota", "Sumados son " + dinero(total) + ": pequeño por pedazo, grande al final del mes.", true));
   }
 
   function leerRetoNoGastar() {
@@ -2404,7 +2420,7 @@
         refrescar("#no-gastar button");
       });
       art.append(form);
-      if (!categorias.length) art.append(el("p", "nota", "Agrega una categoría de gasto para empezar."));
+      if (!categorias.length) art.append(el("p", "nota", "Agrega una categoría de gasto para empezar.", true));
     } else {
       var resultado = resultadoRetoNoGastar(reto);
       var ahorro = "Llevas " + dineroEn(resultado.ahorrado, reto.moneda || "COP") + " sin gastar";
@@ -2412,31 +2428,31 @@
         var icono = pintarIcono(el("span"), { icono: reto.icono });
         icono.setAttribute("aria-hidden", "true");
         var nombre = el("strong");
-        nombre.append("Sin ", icono, " " + reto.nombre);
+        nombre.append(traducirInterfaz("Sin ".trim()) + " ", icono, " " + reto.nombre);
         var dia = reto.desde > A.claveDia(new Date()) ? "Empieza mañana · " + resultado.diasTotal + " días" : "Día " + (resultado.diasLimpios + 1) + " de " + resultado.diasTotal;
         var barra = el("div", "barra"), avance = el("span");
         barra.setAttribute("role", "progressbar");
-        barra.setAttribute("aria-label", "Días completos del reto");
+        marcarInterfaz(barra).setAttribute("aria-label", "Días completos del reto");
         barra.setAttribute("aria-valuemin", "0");
         barra.setAttribute("aria-valuemax", resultado.diasTotal);
         barra.setAttribute("aria-valuenow", resultado.diasLimpios);
         avance.style.width = (100 * resultado.diasLimpios / resultado.diasTotal) + "%";
         barra.append(avance);
-        art.append(nombre, barra, el("p", "nota", dia));
+        art.append(nombre, barra, el("p", "nota", dia, true));
         if (resultado.ahorrado > 0) art.append(el("p", "nota", ahorro));
       } else if (resultado.estado === "roto") {
         art.append(el("p", null, "Se rompió el " + fechaCorta.format(parteFechaLocal(resultado.rotoEl)) +
-          ": anotaste un gasto en " + reto.nombre + ". Sin pena: empieza otro cuando quieras."));
+          ": anotaste un gasto en " + reto.nombre + ". Sin pena: empieza otro cuando quieras.", true));
       } else {
         cumplidos++;
-        art.append(el("strong", null, "¡Lo lograste! " + resultado.diasTotal + " días sin " + reto.nombre),
+        art.append(el("strong", null, "¡Lo lograste! " + resultado.diasTotal + " días sin " + reto.nombre, true),
           el("p", "nota", ahorro), el("span", "chip", "🏅"));
       }
       art.append(botonHabito(resultado.estado === "activo" ? "Dejar el reto" : "Empezar otro", function () {
         var vigente = leerRetoNoGastar();
         if (!vigente.actual || vigente.actual.id !== reto.id) return;
         var final = resultadoRetoNoGastar(vigente.actual);
-        if (final.estado === "activo" && !confirm("¿Dejar el reto de no gastar?")) return;
+        if (final.estado === "activo" && !confirm(traducirInterfaz("¿Dejar el reto de no gastar?"))) return;
         var historial = vigente.historial;
         if (final.estado !== "activo") {
           historial = historial.concat({ id: reto.id, nombre: reto.nombre, icono: reto.icono, dias: reto.dias,
@@ -2445,7 +2461,7 @@
         if (guardarRetoNoGastar({ actual: null, historial: historial })) refrescar("#no-gastar-categoria");
       }));
     }
-    if (cumplidos > 0) art.append(el("p", "nota", "Retos cumplidos: " + cumplidos));
+    if (cumplidos > 0) art.append(el("p", "nota", "Retos cumplidos: " + cumplidos, true));
   }
 
   function wPromedioDia(art) {
@@ -2456,22 +2472,22 @@
       amarillo: "Hasta un 15 % por encima del promedio",
       rojo: "Más de un 15 % por encima del promedio"
     };
-    art.append(el("p", null, "Este mes: " + dinero(r.actual) + " al día"));
-    art.append(el("p", "nota", "Tres meses anteriores: " + dinero(r.anterior) + " al día"));
+    art.append(el("p", null, "Este mes: " + dinero(r.actual) + " al día", true));
+    art.append(el("p", "nota", "Tres meses anteriores: " + dinero(r.anterior) + " al día", true));
     art.append(el("p", "promedio-" + r.semaforo, estado[r.semaforo]));
   }
 
   function wRegla503020(art, movs, ciclo, ref, rango) {
     titulo(art, "Regla 50/30/20");
     var r = A.regla503020(movs, datos.categorias, rango);
-    if (r.ahorro === null) return art.append(el("p", "nota", "Aún no hay ingresos en este periodo."));
+    if (r.ahorro === null) return art.append(el("p", "nota", "Aún no hay ingresos en este periodo.", true));
     [["Necesidades", r.necesidades, 50], ["Deseos", r.deseos, 30], ["Ahorro", r.ahorro, 20]].forEach(function (fila) {
       var texto = fila[0] + " · " + numeroCO.format(Math.round(fila[1] * 10) / 10) + " % · Meta " + fila[2] + " %";
       var barra = el("progress", "regla-barra");
       barra.max = 100;
       barra.value = Math.min(fila[1], 100);
-      barra.setAttribute("aria-label", texto);
-      art.append(el("div", null, texto), barra);
+      marcarInterfaz(barra).setAttribute("aria-label", texto);
+      art.append(el("div", null, texto, true), barra);
     });
   }
 
@@ -2481,7 +2497,7 @@
     titulo(art, "Gastos inusuales");
     alertas.forEach(function (a) {
       art.append(el("p", null, "Gastaste " + numeroCO.format(Math.round(a.veces * 10) / 10) +
-        " veces más de lo normal en " + nombreCategoriaVisible(a.categoriaId) + "."));
+        " veces más de lo normal en " + nombreCategoriaVisible(a.categoriaId) + ".", true));
     });
   }
 
@@ -2500,7 +2516,7 @@
         var faltan = evento[1];
         if (faltan === null) return;
         var plazo = faltan === 0 ? "hoy" : faltan === 1 ? "mañana (1 día)" : "en " + faltan + " días";
-        fila.append(el("p", faltan <= 3 ? "nota mal" : "nota", evento[0] + " " + plazo));
+        fila.append(el("p", faltan <= 3 ? "nota mal" : "nota", evento[0] + " " + plazo, true));
       });
       art.append(fila);
     });
@@ -2517,7 +2533,7 @@
     avisos.forEach(function (aviso) {
       var texto = "Tu cuenta " + aviso.cuenta.nombre;
       art.append(el("p", "nota mal", ocultos ? texto + " está por debajo de tu mínimo."
-        : texto + " está en " + dinero(aviso.saldo) + ", por debajo de tu mínimo de " + dinero(aviso.minimo) + "."));
+        : texto + " está en " + dinero(aviso.saldo) + ", por debajo de tu mínimo de " + dinero(aviso.minimo) + ".", true));
     });
   }
 
@@ -2535,10 +2551,10 @@
     titulo(art, "Avisos de límites");
     avisos.forEach(function (aviso) {
       var l = aviso.limite;
-      var nombre = nombreCategoriaVisible(l.categoria_id) + " (" + (Periodos.CICLOS[l.ciclo] || Periodos.CICLOS.mensual).toLowerCase() + ")";
+      var nombre = nombreCategoriaVisible(l.categoria_id) + " (" + traducirInterfaz(Periodos.CICLOS[l.ciclo] || Periodos.CICLOS.mensual).toLowerCase() + ")";
       var texto = aviso.nivel === 80 ? "Ya usaste al menos el 80 % del límite de " :
         aviso.gastado > num(l.monto) ? "Te pasaste del límite de " : "Llegaste al 100 % del límite de ";
-      art.append(el("p", "nota mal", texto + nombre + "."));
+      art.append(el("p", "nota mal", texto + nombre + ".", true));
     });
   }
 
@@ -2548,19 +2564,19 @@
     var valores = [["Ganaste", r.ingresos], ["Gastaste", r.gastos], [r.ahorro < 0 ? "Te faltó" : "Ahorraste", Math.abs(r.ahorro)]];
     var categoria = r.categoriaTop ? "En lo que más gastaste: " + nombreCategoriaVisible(r.categoriaTop.id) + "." : "Sin gastos registrados.";
     titulo(art, "Resumen del mes");
-    art.append(el("p", "nota", nombre));
+    art.append(el("p", "nota", nombre, true));
     var rejilla = el("div", "rejilla-rapida");
     valores.forEach(function (par) {
       var dato = el("div", "dato-rapido");
-      dato.append(el("small", null, par[0]), el("strong", null, dinero(par[1])));
+      dato.append(el("small", null, par[0], true), el("strong", null, dinero(par[1])));
       rejilla.append(dato);
     });
-    var compartir = el("button", "mini", "📤 Compartir resumen"); compartir.type = "button";
+    var compartir = el("button", "mini", "📤 Compartir resumen", true); compartir.type = "button";
     compartir.addEventListener("click", function () {
       var lineas = valores.map(function (par) { return par[0] + " " + dinero(par[1]); });
       compartirTexto("Mi mes en NOVA", ["Mi mes en NOVA · " + nombre].concat(lineas, [categoria, r.frase]).join("\n"));
     });
-    art.append(rejilla, el("p", "nota", categoria), el("p", "nota", r.frase), compartir);
+    art.append(rejilla, el("p", "nota", categoria, true), el("p", "nota", r.frase, true), compartir);
   }
 
   function wMetaSugerida(art) {
@@ -2569,20 +2585,20 @@
     var texto = "Primero recorta algunos gastos para que te quede plata para ahorrar.";
     if (r.monto !== null) texto = "Podrías guardar " + dinero(r.monto) + " al mes.";
     else if (r.sobro) texto = "Te sobró un poco. Puedes empezar guardando lo que puedas.";
-    art.append(el("p", "nota", texto), el("p", "nota", "Según lo que te sobró en los últimos tres meses completos."));
+    art.append(el("p", "nota", texto, true), el("p", "nota", "Según lo que te sobró en los últimos tres meses completos.", true));
   }
 
   function wCalorHora(art, movs, ciclo, ref, rango) {
     titulo(art, "🕒 A qué hora y qué día gastas");
     var r = A.calorHoraDia(movs, rango.desde, rango.hasta);
-    if (!r) return art.append(el("p", "nota", "Cuando anotes gastos en este periodo, aquí ves a qué hora y qué día gastas más."));
+    if (!r) return art.append(el("p", "nota", "Cuando anotes gastos en este periodo, aquí ves a qué hora y qué día gastas más.", true));
 
     var dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
     var diasCortos = ["L", "M", "X", "J", "V", "S", "D"];
     var franjas = ["12 a 4 a. m.", "4 a 8 a. m.", "8 a. m. a 12 p. m.", "12 a 4 p. m.", "4 a 8 p. m.", "8 p. m. a 12 a. m."];
     var pico = r.pico;
     art.append(el("p", "calc-res", "Gastas más los " + dias[pico.dia] + " de " + franjas[pico.franja] +
-      (ocultos ? "" : " (" + dinero(pico.total) + ")") + "."));
+      (ocultos ? "" : " (" + dinero(pico.total) + ")") + ".", true));
 
     var cuad = el("div", "calor-hora");
     cuad.append(el("div"));
@@ -2604,7 +2620,7 @@
         cuad.append(celda);
       });
     });
-    art.append(cuad, el("p", "nota", "Más intenso el color = más plata en esa franja. Toma los gastos del periodo que estás viendo."));
+    art.append(cuad, el("p", "nota", "Más intenso el color = más plata en esa franja. Toma los gastos del periodo que estás viendo.", true));
     var franjasConGasto = [];
     r.celdas.forEach(function (fila, dia) {
       fila.forEach(function (dato, franja) {
@@ -2625,7 +2641,7 @@
     leyenda.append(el("span", "l-ingreso", primera), el("span", "l-gasto", segunda));
 
     var detalle = el("details"), lista = el("ul", "lista-simple");
-    detalle.append(el("summary", null, "Ver detalle"), lista);
+    detalle.append(el("summary", null, "Ver detalle", true), lista);
     filas.forEach(function (f) {
       var par = el("div", "par"), barras = el("div", "par-barras");
       var a = el("span", "b-ingreso"), b = el("span", "b-gasto");
@@ -2650,7 +2666,7 @@
 
   function filaAnalisis(nombre, texto) {
     var fila = el("li", "consejo fila-analisis"), cuerpo = el("div");
-    cuerpo.append(el("strong", null, nombre), el("small", null, texto));
+    cuerpo.append(el("strong", null, nombre), el("small", null, texto, true));
     fila.append(cuerpo);
     return fila;
   }
@@ -2667,7 +2683,7 @@
   function wTendenciaCategorias(art) {
     titulo(art, "Tendencia por categoría, 6 meses");
     var filas = A.tendenciaCategorias(datos.movimientos, new Date());
-    if (!filas.length) return art.append(el("p", "nota", "No hay gastos en los últimos 6 meses."));
+    if (!filas.length) return art.append(el("p", "nota", "No hay gastos en los últimos 6 meses.", true));
     filas.forEach(function (f) {
       var nombre = nombreCategoriaVisible(f.id);
       var cambio = f.diferencia === 0 ? "Sin cambio frente al mes anterior" :
@@ -2693,8 +2709,8 @@
   function wRankingComercios(art) {
     titulo(art, "Ranking de comercios");
     var filas = A.rankingComercios(datos.movimientos, new Date());
-    if (!filas.length) return art.append(el("p", "nota", "No hay compras en los últimos 90 días."));
-    art.append(el("p", "nota", "Últimos 90 días"));
+    if (!filas.length) return art.append(el("p", "nota", "No hay compras en los últimos 90 días.", true));
+    art.append(el("p", "nota", "Últimos 90 días", true));
     var lista = el("ol", "lista-simple");
     filas.forEach(function (f) {
       lista.append(filaAnalisis(f.nombre || "Sin descripción",
@@ -2706,18 +2722,18 @@
   function wComparaAnios(art) {
     titulo(art, "Este año contra el anterior");
     var r = A.comparaAnios(datos.movimientos, new Date());
-    art.append(el("p", "nota", "Gasto de este año hasta hoy y del año anterior completo."));
+    art.append(el("p", "nota", "Gasto de este año hasta hoy y del año anterior completo.", true));
     barrasAnalisis(art, r.meses.map(function (mes, i) {
       return { etiqueta: mes.etiqueta, nombre: A.MESES[i], a: mes.actual, b: mes.anterior };
     }), String(r.anio), String(r.anioAnterior), "Gasto de este año contra el anterior", r.anio + " y " + r.anioAnterior);
     art.append(el("p", "calc-res", r.anio + " " + dinero(r.totalActual) + " · " +
-      r.anioAnterior + " " + dinero(r.totalAnterior) + " · Diferencia " + dinero(r.diferencia)));
+      r.anioAnterior + " " + dinero(r.totalAnterior) + " · Diferencia " + dinero(r.diferencia), true));
   }
 
   function wFlujoSemanal(art) {
     titulo(art, "Flujo de caja por semana");
     var semanas = A.flujoSemanal(datos.movimientos, new Date());
-    art.append(el("p", "nota", "Últimas 8 semanas, de lunes a domingo. El neto es lo que entró menos lo que salió."));
+    art.append(el("p", "nota", "Últimas 8 semanas, de lunes a domingo. El neto es lo que entró menos lo que salió.", true));
     barrasAnalisis(art, semanas.map(function (semana) {
       return { etiqueta: A.nombreCorto("semanal", semana), nombre: A.nombrePeriodo("semanal", semana),
         a: semana.ingresos, b: semana.gastos, neto: semana.neto };
@@ -2728,7 +2744,7 @@
   function wDiaMasCaro(art) {
     titulo(art, "Tu día más caro del mes");
     var r = A.diaMasCaro(datos.movimientos, new Date());
-    if (!r) return art.append(el("p", "nota", "No hay gastos este mes."));
+    if (!r) return art.append(el("p", "nota", "No hay gastos este mes.", true));
     art.append(el("p", "calc-res", fechaCorta.format(r.fecha) + " · " + dinero(r.total)));
     var lista = el("ul", "lista-simple");
     r.gastos.forEach(function (g) {
@@ -2752,9 +2768,9 @@
     var valores = patrimonioActual();
     var r = Inv.distribucionPatrimonio(valores.cuentas, valores.inversiones, valores.bienes, valores.deudas);
     var max = Math.max(r.activos, r.deudas) || 1;
-    art.append(el("p", "calc-res", "Patrimonio neto " + dinero(r.neto)), el("div", "nota", "Activos " + dinero(r.activos)));
+    art.append(el("p", "calc-res", "Patrimonio neto " + dinero(r.neto), true), el("div", "nota", "Activos " + dinero(r.activos), true));
     if (!ocultos) art.append(barraSimple(r.activos / max * 100, false));
-    art.append(el("div", "nota", "Pasivos " + dinero(r.deudas)));
+    art.append(el("div", "nota", "Pasivos " + dinero(r.deudas), true));
     if (!ocultos) art.append(barraSimple(r.deudas / max * 100, true));
     explicarGrafico(art, "Patrimonio neto", "Saldo actual", [["Activos", r.activos], ["Pasivos", r.deudas], ["Patrimonio neto", r.neto]]);
   }
@@ -2769,7 +2785,7 @@
       art.append(el("p", "nota", par[1] + " · " + detalle));
       if (!ocultos) art.append(barraSimple(pct, false));
     });
-    art.append(el("p", "calc-res", "Deudas " + dinero(r.deudas)));
+    art.append(el("p", "calc-res", "Deudas " + dinero(r.deudas), true));
     explicarGrafico(art, "Distribución del patrimonio", "Saldo actual", [
       ["Efectivo y cuentas", valores.cuentas], ["Inversiones", valores.inversiones], ["Bienes", valores.bienes], ["Deudas", r.deudas]
     ]);
@@ -2783,7 +2799,7 @@
     proximos.forEach(function (item) {
       var estado = item.dias < 0 ? "Vencida" : item.dias === 0 ? "Vence hoy" :
         item.dias === 1 ? "Vence mañana" : "Vence en " + item.dias + " días";
-      lista.append(filaAnalisis(item.nombre, Inv.TIPOS[item.tipo] + " · " + estado + " · " +
+      lista.append(filaAnalisis(item.nombre, traducirInterfaz(Inv.TIPOS[item.tipo]) + " · " + estado + " · " +
         fechaCorta.format(parteFechaLocal(item.fechaVencimiento))));
     });
     art.append(lista);
@@ -2794,7 +2810,7 @@
     titulo(art, "Consejos de NOVA");
     var ant = A.enRango(datos.movimientos, A.desplazar(ciclo, ref, -1));
     var lista = NovaConsejos.consejos(movs, ant, datos.movimientos, { rango: rango, saldo: saldoTotal(), categorias: datos.categorias });
-    if (!lista.length) return art.append(el("p", "nota", "Cuando tengas gastos en este periodo, aquí te cuento qué noto en ellos."));
+    if (!lista.length) return art.append(el("p", "nota", "Cuando tengas gastos en este periodo, aquí te cuento qué noto en ellos.", true));
     var ul = el("ul", "lista-simple");
     lista.forEach(function (c) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", c.icono)); var t = el("div"); t.append(el("strong", null, c.titulo), el("small", null, ocultos ? "••••" : c.texto)); li.append(t); ul.append(li); });
     art.append(ul);
@@ -2815,47 +2831,47 @@
     var hechos = lista.filter(function (x) { return x.hecho; }).length;
     art.append(el("p", "nota", hechos + " de " + lista.length + " logros conseguidos"));
     var caja = el("div", "logros");
-    lista.forEach(function (l) { var b = el("div", "logro" + (l.hecho ? " hecho" : "")); b.append(el("span", "logro-icono", l.icono), el("strong", null, l.titulo), el("small", null, l.hecho ? "¡Conseguido!" : l.texto)); caja.append(b); });
+    lista.forEach(function (l) { var b = el("div", "logro" + (l.hecho ? " hecho" : "")); b.append(el("span", "logro-icono", l.icono), el("strong", null, l.titulo), el("small", null, l.hecho ? "¡Conseguido!" : l.texto, true)); caja.append(b); });
     art.append(caja);
   }
   function campoCalc(etq, id, ph, plata) {
-    var l = el("label", null, etq); l.setAttribute("for", id);
-    var i = el("input"); i.id = id; i.inputMode = "decimal"; i.placeholder = ph; if (plata) i.className = "campo-plata";
+    var l = el("label", null, etq, true); l.setAttribute("for", id);
+    var i = el("input"); i.id = id; i.inputMode = "decimal"; marcarInterfaz(i).placeholder = ph; if (plata) i.className = "campo-plata";
     return [l, i];
   }
   function wHerramientas(art, movs, ciclo, ref, rango) {
     titulo(art, "Calculadoras");
     var ingresos = A.totales(movs).ingresos;
     // Crédito
-    var c = el("div", "calc"); c.append(el("strong", null, "🏦 Simulador de crédito"));
+    var c = el("div", "calc"); c.append(el("strong", null, "🏦 Simulador de crédito", true));
     var cm = campoCalc("¿Cuánto pides?", "cr-monto", "10 millones", true), ct = campoCalc("Interés mensual (%)", "cr-tasa", "1,8"), cn = campoCalc("¿En cuántos meses?", "cr-meses", "24");
-    var cr = el("p", "calc-res", "Escribe los tres datos.");
-    var avisoCredito = el("p", "mensaje error", AVISO_USURA); avisoCredito.hidden = true;
+    var cr = el("p", "calc-res", "Escribe los tres datos.", true);
+    var avisoCredito = el("p", "mensaje error", AVISO_USURA, true); avisoCredito.hidden = true;
     avisoCredito.setAttribute("role", "alert");
     [cm, ct, cn].forEach(function (f) { c.append(f[0], f[1]); }); c.append(avisoCredito, cr);
     function calcCredito() {
       var mensual = A.porcentajeValido(ct[1].value);
       avisoCredito.hidden = !A.superaUsura(A.tasaAnualDesdeMensual(mensual), tasaUsura());
       var v = NovaConsejos.cuotaCredito(leerValor(cm[1].value), leerTasa(ct[1].value), leerTasa(cn[1].value));
-      cr.textContent = v ? "Pagarías " + dinero(v.cuota) + " al mes. En total " + dinero(v.total) + " (intereses: " + dinero(v.intereses) + ")." : "Escribe los tres datos.";
+      marcarInterfaz(cr).textContent = v ? "Pagarías " + dinero(v.cuota) + " al mes. En total " + dinero(v.total) + " (intereses: " + dinero(v.intereses) + ")." : "Escribe los tres datos.";
     }
     [cm[1], ct[1], cn[1]].forEach(function (i) { i.addEventListener("input", calcCredito); });
     // Ahorro
-    var a = el("div", "calc"); a.append(el("strong", null, "🐖 ¿Cuánto tendré ahorrando?"));
+    var a = el("div", "calc"); a.append(el("strong", null, "🐖 ¿Cuánto tendré ahorrando?", true));
     var am = campoCalc("¿Cuánto ahorras al mes?", "ah-mensual", "200 mil", true), an = campoCalc("¿Durante cuántos meses?", "ah-meses", "12"), at = campoCalc("Interés mensual (%) (opcional)", "ah-tasa", "0");
-    var ar = el("p", "calc-res", "Escribe los datos.");
+    var ar = el("p", "calc-res", "Escribe los datos.", true);
     [am, an, at].forEach(function (f) { a.append(f[0], f[1]); }); a.append(ar);
     function calcAhorro() {
       var m = leerValor(am[1].value), n = leerTasa(an[1].value);
-      if (!(m > 0) || !(n > 0)) { ar.textContent = "Escribe los datos."; return; }
+      if (!(m > 0) || !(n > 0)) { marcarInterfaz(ar).textContent = "Escribe los datos."; return; }
       var v = NovaConsejos.ahorroFuturo(m, n, leerTasa(at[1].value) || 0, 0);
-      ar.textContent = "Tendrías " + dinero(v.total) + " (aportas " + dinero(v.aportado) + (v.ganado > 0 ? " y ganas " + dinero(v.ganado) : "") + ").";
+      marcarInterfaz(ar).textContent = "Tendrías " + dinero(v.total) + " (aportas " + dinero(v.aportado) + (v.ganado > 0 ? " y ganas " + dinero(v.ganado) : "") + ").";
     }
     [am[1], an[1], at[1]].forEach(function (i) { i.addEventListener("input", calcAhorro); });
     // 50/30/20
-    var r = el("div", "calc"); r.append(el("strong", null, "⚖️ Regla 50/30/20"));
-    if (ingresos > 0) { var s = NovaConsejos.regla503020(ingresos); r.append(el("p", "calc-res", "Con tus ingresos de " + dinero(ingresos) + ": " + dinero(s.necesidades) + " para necesidades, " + dinero(s.gustos) + " para gustos y " + dinero(s.ahorro) + " para ahorrar.")); }
-    else r.append(el("p", "calc-res", "Cuando tengas ingresos en este periodo te digo cómo repartirlos: 50 % necesidades, 30 % gustos, 20 % ahorro."));
+    var r = el("div", "calc"); r.append(el("strong", null, "⚖️ Regla 50/30/20", true));
+    if (ingresos > 0) { var s = NovaConsejos.regla503020(ingresos); r.append(el("p", "calc-res", "Con tus ingresos de " + dinero(ingresos) + ": " + dinero(s.necesidades) + " para necesidades, " + dinero(s.gustos) + " para gustos y " + dinero(s.ahorro) + " para ahorrar.", true)); }
+    else r.append(el("p", "calc-res", "Cuando tengas ingresos en este periodo te digo cómo repartirlos: 50 % necesidades, 30 % gustos, 20 % ahorro.", true));
     art.append(c, a, r);
     calculadoraGmf(art, movs, ciclo, rango);
   }
@@ -2865,24 +2881,24 @@
   function wSuscripciones(art) {
     titulo(art, "Suscripciones y pagos fijos");
     pintarSuscripciones(art);
-    art.append(el("p", "nota", "¿Ya no lo usas? Cancelarlo es plata que vuelve a tu bolsillo."));
+    art.append(el("p", "nota", "¿Ya no lo usas? Cancelarlo es plata que vuelve a tu bolsillo.", true));
   }
   function wInflacion(art) {
     titulo(art, "Tu inflación personal");
     var r = NovaConsejos.inflacionPersonal(datos.movimientos);
-    if (!r.lista.length) return art.append(el("p", "nota", "Cuando compres lo mismo varias veces durante más de dos meses, te muestro cuánto subió el precio."));
-    art.append(el("p", "calc-res", "Lo que compras seguido cambió en promedio " + (r.general > 0 ? "+" : "") + r.general + " %."));
+    if (!r.lista.length) return art.append(el("p", "nota", "Cuando compres lo mismo varias veces durante más de dos meses, te muestro cuánto subió el precio.", true));
+    art.append(el("p", "calc-res", "Lo que compras seguido cambió en promedio " + (r.general > 0 ? "+" : "") + r.general + " %.", true));
     var ul = el("ul", "lista-simple");
-    r.lista.slice(0, 6).forEach(function (x) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", x.cambioPct > 0 ? "🔺" : "🔻")); var d = el("div"); d.append(el("strong", null, x.nombre), el("small", null, ocultos ? "••••" : "Antes " + dinero(x.antes) + " · ahora " + dinero(x.ahora) + " (" + (x.cambioPct > 0 ? "+" : "") + x.cambioPct + " %)")); li.append(d); ul.append(li); });
+    r.lista.slice(0, 6).forEach(function (x) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", x.cambioPct > 0 ? "🔺" : "🔻")); var d = el("div"); d.append(el("strong", null, x.nombre), el("small", null, ocultos ? "••••" : "Antes " + dinero(x.antes) + " · ahora " + dinero(x.ahora) + " (" + (x.cambioPct > 0 ? "+" : "") + x.cambioPct + " %)", true)); li.append(d); ul.append(li); });
     art.append(ul);
   }
   function wComparar(art) {
     titulo(art, "Comparar dos meses");
     var meses = NovaConsejos.mesesConDatos(datos.movimientos);
-    if (meses.length < 2) return art.append(el("p", "nota", "Necesito movimientos de al menos dos meses para compararlos."));
+    if (meses.length < 2) return art.append(el("p", "nota", "Necesito movimientos de al menos dos meses para compararlos.", true));
     var selA = el("select"), selB = el("select");
-    selA.setAttribute("aria-label", "Comparar dos meses: mes de referencia");
-    selB.setAttribute("aria-label", "Comparar dos meses: mes a comparar");
+    marcarInterfaz(selA).setAttribute("aria-label", "Comparar dos meses: mes de referencia");
+    marcarInterfaz(selB).setAttribute("aria-label", "Comparar dos meses: mes a comparar");
     meses.forEach(function (m) { [selA, selB].forEach(function (s) { var o = el("option", null, m.nombre); o.value = m.clave; s.append(o); }); });
     selA.value = meses[1].clave; selB.value = meses[0].clave;
     var res = el("div");
@@ -2890,7 +2906,7 @@
     function pintarComp() {
       var r = NovaConsejos.compararMeses(datos.movimientos, Number(selA.value), Number(selB.value));
       res.replaceChildren();
-      res.append(el("p", "calc-res", ocultos ? "••••" : "Gastaste " + dinero(Math.abs(r.dif)) + (r.dif > 0 ? " más" : " menos") + " en el segundo mes (" + dinero(r.totalA) + " → " + dinero(r.totalB) + ")."));
+      res.append(el("p", "calc-res", ocultos ? "••••" : "Gastaste " + dinero(Math.abs(r.dif)) + (r.dif > 0 ? " más" : " menos") + " en el segundo mes (" + dinero(r.totalA) + " → " + dinero(r.totalB) + ").", true));
       var ul = el("ul", "lista-simple");
       r.filas.slice(0, 8).forEach(function (f) { var li = el("li", "consejo"); var d = el("div"); d.append(el("strong", null, nombreCategoriaVisible(f.categoria_id)), el("small", null, ocultos ? "••••" : dinero(f.a) + " → " + dinero(f.b) + " (" + (f.dif > 0 ? "+" : "−") + dinero(Math.abs(f.dif)) + ")")); li.append(d); ul.append(li); });
       res.append(ul);
@@ -2900,13 +2916,13 @@
   function wMayoresGastos(art) {
     titulo(art, "¿En qué se me fue la plata?");
     var gastos = A.mayoresGastos(datos.movimientos, new Date(), 5);
-    if (!gastos.length) return art.append(el("p", "nota", "Todavía no has anotado gastos este mes."));
+    if (!gastos.length) return art.append(el("p", "nota", "Todavía no has anotado gastos este mes.", true));
 
-    art.append(el("p", "nota", "Las compras más grandes de este mes"));
+    art.append(el("p", "nota", "Las compras más grandes de este mes", true));
     var lista = el("ul", "lista-simple");
     gastos.forEach(function (g) {
       var li = el("li", "consejo"), detalle = el("div");
-      detalle.append(el("strong", null, g.descripcion || "Gasto"),
+      detalle.append(el("strong", null, g.descripcion || "Gasto", !g.descripcion),
         el("small", null, nombreCategoriaVisible(g.categoria_id) + " · " + fechaCorta.format(new Date(g.fecha))));
       detalle.append(el("small", null, ocultos ? "••••" : dinero(g.monto) + " · " + numeroCO.format(g.porcentaje) + " % del gasto del mes"));
       li.append(detalle);
@@ -2918,19 +2934,19 @@
   function wResumenSemana(art) {
     titulo(art, "Resumen semanal");
     var r = A.resumenSemana(datos.movimientos, new Date());
-    art.append(el("p", "calc-res", "Esta semana, hasta hoy: " + dinero(r.totalActual)),
-      el("p", "nota", "Semana pasada completa: " + dinero(r.totalAnterior)));
+    art.append(el("p", "calc-res", "Esta semana, hasta hoy: " + dinero(r.totalActual), true),
+      el("p", "nota", "Semana pasada completa: " + dinero(r.totalAnterior), true));
     if (!ocultos) {
-      art.append(el("p", "nota", r.frase));
+      art.append(el("p", "nota", r.frase, true));
       if (r.totalActual || r.totalAnterior) {
         var signo = r.diferencia > 0 ? "+" : r.diferencia < 0 ? "−" : "";
         art.append(el("p", "nota", "Diferencia: " + signo + dinero(Math.abs(r.diferencia)) +
           (r.porcentaje == null ? "" : " (" + signo + numeroCO.format(Math.abs(r.porcentaje)) + " %)")));
       }
     }
-    if (r.categoriaTop) art.append(el("p", "nota", "Donde más gastaste: " + nombreCategoriaVisible(r.categoriaTop.id)));
+    if (r.categoriaTop) art.append(el("p", "nota", "Donde más gastaste: " + nombreCategoriaVisible(r.categoriaTop.id), true));
     if (r.totalActual || r.totalAnterior) {
-      var compartir = el("button", "mini", "📤 Compartir resumen");
+      var compartir = el("button", "mini", "📤 Compartir resumen", true);
       compartir.type = "button";
       compartir.addEventListener("click", function () {
         compartirTexto("Mi semana en NOVA", "Esta semana llevo " + pesos.format(r.totalActual) +
@@ -2943,7 +2959,7 @@
   function wMesVsPromedio(art) {
     titulo(art, "📊 Tu mes vs. tu promedio");
     var r = A.mesVsPromedio(datos.movimientos, new Date(), function (id) { return A.esFijo(categoria(id)); });
-    if (!r) return art.append(el("p", "nota", "Cuando tengas gastos de al menos un mes completo, aquí comparo tu mes con tu promedio."));
+    if (!r) return art.append(el("p", "nota", "Cuando tengas gastos de al menos un mes completo, aquí comparo tu mes con tu promedio.", true));
 
     var dif = r.totalActual - r.totalEsperado;
     var resumen = "A día " + r.dia + " llevas " + dinero(r.totalActual) + "; normalmente a esta altura llevas " + dinero(r.totalEsperado) + ".";
@@ -2958,24 +2974,24 @@
       var signo = f.dif > 0 ? "+" : f.dif < 0 ? "−" : "";
       var detalle = flecha + dinero(f.actual) + " este mes · " + (f.fijo ? "normal en el mes " : "normal a esta altura ") +
         dinero(f.esperado) + " (" + signo + dinero(Math.abs(f.dif)) + ")";
-      d.append(el("strong", null, nombreCategoriaVisible(f.categoria_id)), el("small", null, ocultos ? "••••" : detalle));
+      d.append(el("strong", null, nombreCategoriaVisible(f.categoria_id)), el("small", null, ocultos ? "••••" : detalle, true));
       li.append(d);
       ul.append(li);
     });
-    art.append(ul, el("p", "nota", (r.mesesBase === 1 ? "Comparado con tu último mes completo." : "Comparado con el promedio de tus últimos " + r.mesesBase + " meses.")));
+    art.append(ul, el("p", "nota", (r.mesesBase === 1 ? "Comparado con tu último mes completo." : "Comparado con el promedio de tus últimos " + r.mesesBase + " meses."), true));
   }
   function wEvento(art) {
     titulo(art, "Costo de un evento");
     var etiquetas = NovaConsejos.etiquetasUsadas(datos.movimientos);
-    if (!etiquetas.length) return art.append(el("p", "nota", "Marca tus gastos con una etiqueta (por ejemplo #viaje) y aquí ves cuánto costó todo junto."));
+    if (!etiquetas.length) return art.append(el("p", "nota", "Marca tus gastos con una etiqueta (por ejemplo #viaje) y aquí ves cuánto costó todo junto.", true));
     var sel = el("select"); etiquetas.forEach(function (t) { var o = el("option", null, "#" + t); o.value = t; sel.append(o); });
-    sel.setAttribute("aria-label", "Costo de un evento: etiqueta");
+    marcarInterfaz(sel).setAttribute("aria-label", "Costo de un evento: etiqueta");
     var res = el("div"); art.append(sel, res);
     function pintarEv() {
       var r = NovaConsejos.costoEvento(datos.movimientos, sel.value); res.replaceChildren();
       if (!r) return;
-      res.append(el("p", "calc-res", ocultos ? "••••" : "#" + sel.value + " costó " + dinero(r.total) + " en " + r.cantidad + (r.cantidad === 1 ? " gasto" : " gastos") + "."),
-        el("p", "nota", ocultos ? "" : "Del " + fechaCorta.format(r.desde) + " al " + fechaCorta.format(r.hasta) + ". El más grande: «" + r.mayor.descripcion + "» por " + dinero(num(r.mayor.monto)) + "."));
+      res.append(el("p", "calc-res", ocultos ? "••••" : "#" + sel.value + " costó " + dinero(r.total) + " en " + r.cantidad + (r.cantidad === 1 ? " gasto" : " gastos") + ".", true),
+        el("p", "nota", ocultos ? "" : "Del " + fechaCorta.format(r.desde) + " al " + fechaCorta.format(r.hasta) + ". El más grande: «" + r.mayor.descripcion + "» por " + dinero(num(r.mayor.monto)) + ".", true));
     }
     sel.addEventListener("change", pintarEv); pintarEv();
   }
@@ -2983,28 +2999,28 @@
   function wFijos(art) {
     titulo(art, "Pagos fijos del mes");
     var r = NovaConsejos.pagosFijosMes(datos.movimientos);
-    if (!r.lista.length) return art.append(el("p", "nota", "Cuando tengas pagos que se repiten cada mes (arriendo, internet, plataformas), aquí ves cuáles ya pagaste este mes."));
-    art.append(el("p", "calc-res", r.pagados + " de " + r.lista.length + " pagados" + (r.faltan > 0 && !ocultos ? " · faltan " + dinero(r.faltan) : "")));
+    if (!r.lista.length) return art.append(el("p", "nota", "Cuando tengas pagos que se repiten cada mes (arriendo, internet, plataformas), aquí ves cuáles ya pagaste este mes.", true));
+    art.append(el("p", "calc-res", r.pagados + " de " + r.lista.length + " pagados" + (r.faltan > 0 && !ocultos ? " · faltan " + dinero(r.faltan) : ""), true));
     var ul = el("ul", "lista-simple");
-    r.lista.forEach(function (x) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", x.pagado ? "✅" : "⏳")); var d = el("div"); d.append(el("strong", null, x.nombre), el("small", null, ocultos ? "••••" : dinero(x.monto) + (x.pagado ? " · ya lo pagaste" : " · pendiente"))); li.append(d); ul.append(li); });
+    r.lista.forEach(function (x) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", x.pagado ? "✅" : "⏳")); var d = el("div"); d.append(el("strong", null, x.nombre), el("small", null, ocultos ? "••••" : dinero(x.monto) + (x.pagado ? " · ya lo pagaste" : " · pendiente"), true)); li.append(d); ul.append(li); });
     art.append(ul);
   }
   function wPronostico(art) {
     titulo(art, "Pronóstico del próximo mes");
     var r = NovaConsejos.pronosticoMes(datos.movimientos);
-    if (!r) return art.append(el("p", "nota", "Necesito movimientos de algún mes anterior para calcular el pronóstico."));
-    art.append(el("p", "calc-res", ocultos ? "••••" : "En " + r.mes + " gastarías cerca de " + dinero(r.gastos) + "."));
-    art.append(el("p", "nota", ocultos ? "" : (r.ingresos > 0 ? "Con ingresos de " + dinero(r.ingresos) + " te " + (r.resultado >= 0 ? "sobrarían " : "faltarían ") + dinero(Math.abs(r.resultado)) + ". " : "") + "Se calcula con el promedio de tus últimos " + r.basadoEn + (r.basadoEn === 1 ? " mes." : " meses.")));
+    if (!r) return art.append(el("p", "nota", "Necesito movimientos de algún mes anterior para calcular el pronóstico.", true));
+    art.append(el("p", "calc-res", ocultos ? "••••" : "En " + r.mes + " gastarías cerca de " + dinero(r.gastos) + ".", true));
+    art.append(el("p", "nota", ocultos ? "" : (r.ingresos > 0 ? "Con ingresos de " + dinero(r.ingresos) + " te " + (r.resultado >= 0 ? "sobrarían " : "faltarían ") + dinero(Math.abs(r.resultado)) + ". " : "") + "Se calcula con el promedio de tus últimos " + r.basadoEn + (r.basadoEn === 1 ? " mes." : " meses."), true));
   }
   function wLibertad(art, movs, ciclo, ref, rango) {
     titulo(art, "🕊️ Tu número de libertad");
     var r = A.numeroLibertad(datos.movimientos, Math.max(0, saldoTotal()), new Date());
-    if (!r) return art.append(el("p", "nota", "Cuando anotes gastos de al menos un mes completo, aquí verás cuántos meses podrías vivir con tus ahorros."));
+    if (!r) return art.append(el("p", "nota", "Cuando anotes gastos de al menos un mes completo, aquí verás cuántos meses podrías vivir con tus ahorros.", true));
 
     // Con coma decimal, como se escribe en Colombia: 4,5 meses.
     var mesesTexto = String(r.meses).replace(".", ",") + (r.meses === 1 ? " mes" : " meses");
     var grande = el("div", "salud-puntaje");
-    grande.append(el("strong", null, ocultos ? "••••" : r.meses < 1 ? "menos de 1 mes" : mesesTexto));
+    grande.append(el("strong", null, ocultos ? "••••" : r.meses < 1 ? "menos de 1 mes" : mesesTexto, true));
     art.append(grande);
     if (!ocultos) {
       var nota = r.meses < 3 ? "Los expertos recomiendan tener al menos 3 a 6 meses de colchón."
@@ -3015,20 +3031,20 @@
         el("p", "nota", nota)
       );
     }
-    if (r.mesesConDatos < 6) art.append(el("p", "nota", "Calculado con " + r.mesesConDatos + (r.mesesConDatos === 1 ? " mes" : " meses") + " de gastos."));
+    if (r.mesesConDatos < 6) art.append(el("p", "nota", "Calculado con " + r.mesesConDatos + (r.mesesConDatos === 1 ? " mes" : " meses") + " de gastos.", true));
   }
   function wAnio(art) {
     var anio = new Date().getFullYear();
     titulo(art, "Tu año en NOVA " + anio);
     var r = NovaConsejos.tuAnio(datos.movimientos, anio);
-    if (!r) art.append(el("p", "nota", "Cuando tengas movimientos este año, aquí ves tu resumen."));
+    if (!r) art.append(el("p", "nota", "Cuando tengas movimientos este año, aquí ves tu resumen.", true));
     else pintarAnioTexto(art, r, anio);
     var mes = new Date().getMonth();
     if (mes !== 0 && mes < 10) return;
     var anioImagen = mes === 0 ? anio - 1 : anio;
     var resumen = A.resumenAnio(datos.movimientos, anioImagen);
     if (resumen) {
-      art.append(el("p", "nota", "Comparte tu resumen de " + anioImagen + " como imagen."),
+      art.append(el("p", "nota", "Comparte tu resumen de " + anioImagen + " como imagen.", true),
         botonHabito("Compartir", function () { compartirImagenAnual(resumen, anioImagen); }));
     }
   }
@@ -3042,7 +3058,7 @@
     if (r.mejorMes) fila("🌟", "Tu mejor mes", r.mejorMes);
     if (r.mayor) fila("🏆", "Tu mayor gasto", "«" + r.mayor.descripcion + "» por " + dinero(num(r.mayor.monto)));
     art.append(ul);
-    var b = el("button", "mini", "📤 Compartir mi año"); b.type = "button";
+    var b = el("button", "mini", "📤 Compartir mi año", true); b.type = "button";
     b.addEventListener("click", function () { compartirTexto("Mi año en NOVA", "Mi año en NOVA " + anio + ": anoté " + r.movimientos + " movimientos, gasté " + dinero(r.gastos) + " e ingresé " + dinero(r.ingresos) + (r.mejorMes ? ". Mi mejor mes: " + r.mejorMes : "") + ". — NOVA · OPITA-DIGITAL"); });
     art.append(b);
   }
@@ -3055,7 +3071,7 @@
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#04140a";
     ctx.font = "bold 92px sans-serif";
-    ctx.fillText("Tu año en NOVA", 84, 145, 912);
+    ctx.fillText(traducirInterfaz("Tu año en NOVA"), 84, 145, 912);
     ctx.font = "bold 84px sans-serif";
     ctx.fillText(String(anio), 84, 250, 912);
     var filas = [
@@ -3069,7 +3085,7 @@
       ctx.fillRect(84, y, 912, 162);
       ctx.fillStyle = "#04140a";
       ctx.font = "34px sans-serif";
-      ctx.fillText(fila[0], 118, y + 50, 844);
+      ctx.fillText(traducirInterfaz(fila[0]), 118, y + 50, 844);
       ctx.font = "bold 52px sans-serif";
       ctx.fillText(fila[1], 118, y + 120, 844);
     });
@@ -3082,7 +3098,7 @@
       var bytes = Uint8Array.from(atob(imagen.split(",")[1]), function (c) { return c.charCodeAt(0); });
       var nombre = "nova-" + anio + ".png";
       if (navigator.share && navigator.canShare && typeof File === "function") {
-        var datosShare = { files: [new File([bytes], nombre, { type: "image/png" })], title: "Tu año en NOVA " + anio };
+        var datosShare = { files: [new File([bytes], nombre, { type: "image/png" })], title: traducirInterfaz("Tu año en NOVA " + anio) };
         if (navigator.canShare(datosShare)) {
           try { await navigator.share(datosShare); return; }
           catch (e) { if (e.name === "AbortError") return; }
@@ -3097,8 +3113,8 @@
   function wBola(art) {
     titulo(art, "Plan para pagar tus deudas");
     var pend = resumenDeDeudas().lista.filter(function (x) { return x.deuda.tipo === "debo" && x.falta > 0; }).map(function (x) { return { persona: x.deuda.persona, falta: x.falta }; });
-    if (!pend.length) return art.append(el("p", "nota", "No tienes deudas pendientes. ¡Bien!"));
-    art.append(el("p", "nota", "Método bola de nieve: paga el mínimo en todas y todo lo que te sobre a la más pequeña. Al cerrarla, sigues con la siguiente y ganas ánimo."));
+    if (!pend.length) return art.append(el("p", "nota", "No tienes deudas pendientes. ¡Bien!", true));
+    art.append(el("p", "nota", "Método bola de nieve: paga el mínimo en todas y todo lo que te sobre a la más pequeña. Al cerrarla, sigues con la siguiente y ganas ánimo.", true));
     var ul = el("ul", "lista-simple");
     NovaConsejos.bolaDeNieve(pend).forEach(function (x) { var li = el("li", "consejo"); li.append(el("span", "consejo-icono", String(x.orden) + "️⃣")); var d = el("div"); d.append(el("strong", null, x.persona), el("small", null, ocultos ? "••••" : "Faltan " + dinero(x.falta))); li.append(d); ul.append(li); });
     art.append(ul);
@@ -3111,12 +3127,12 @@
     if (compartido(espacioActual())) return;
     titulo(art, "Alcancía de redondeo");
     var total = leerLocal(claveAlcancia(), 0);
-    if (!leerLocal("nova-redondeo", false) && !total) return art.append(el("p", "nota", "Actívala en Configuración → «Tu plata»: cada gasto se redondea a mil y lo que sobra se aparta aquí."));
-    art.append(el("p", "calc-res", ocultos ? "••••" : "Llevas " + dinero(total) + " apartados."));
-    if (!(total > 0) || !datos.metas.length) return art.append(el("p", "nota", datos.metas.length ? "Registra gastos y esto se irá llenando." : "Crea una meta de ahorro para poder pasarle lo que apartes."));
+    if (!leerLocal("nova-redondeo", false) && !total) return art.append(el("p", "nota", "Actívala en Configuración → «Tu plata»: cada gasto se redondea a mil y lo que sobra se aparta aquí.", true));
+    art.append(el("p", "calc-res", ocultos ? "••••" : "Llevas " + dinero(total) + " apartados.", true));
+    if (!(total > 0) || !datos.metas.length) return art.append(el("p", "nota", datos.metas.length ? "Registra gastos y esto se irá llenando." : "Crea una meta de ahorro para poder pasarle lo que apartes.", true));
     var sel = el("select"); datos.metas.forEach(function (m) { var o = el("option", null, m.nombre); o.value = m.id; sel.append(o); });
-    sel.setAttribute("aria-label", "Alcancía de redondeo: meta de ahorro");
-    var b = el("button", "mini", "Pasar a la meta"); b.type = "button";
+    marcarInterfaz(sel).setAttribute("aria-label", "Alcancía de redondeo: meta de ahorro");
+    var b = el("button", "mini", "Pasar a la meta", true); b.type = "button";
     b.addEventListener("click", function () {
       var m = datos.metas.find(function (x) { return String(x.id) === sel.value; }); if (!m) return;
       b.disabled = true;
@@ -3135,25 +3151,25 @@
     var r = NovaConsejos.diasParaPago(leerLocal("nova-dia-pago", ""), new Date(), saldoTotal());
     $("tarjeta-pago").hidden = !r;
     if (!r) return;
-    $("pago-valor").textContent = r.dias === 1 ? "Mañana" : "Faltan " + r.dias + " días";
-    $("pago-nota").textContent = ocultos ? "" : (r.porDia > 0 ? "Con tu saldo de " + dinero(saldoTotal()) + " puedes gastar hasta " + dinero(r.porDia) + " por día hasta entonces." : "Ojo: tu saldo no alcanza para llegar sin gastar de más.");
+    marcarInterfaz($("pago-valor")).textContent = r.dias === 1 ? "Mañana" : "Faltan " + r.dias + " días";
+    marcarInterfaz($("pago-nota")).textContent = ocultos ? "" : (r.porDia > 0 ? "Con tu saldo de " + dinero(saldoTotal()) + " puedes gastar hasta " + dinero(r.porDia) + " por día hasta entonces." : "Ojo: tu saldo no alcanza para llegar sin gastar de más.");
   }
 
   function barraSimple(pct, pasado) { var b = el("div", "barra" + (pasado ? " pasado" : "")), i = el("span"); i.style.width = Math.max(0, Math.min(100, pct)) + "%"; b.append(i); return b; }
   function wSobres(art) {
     titulo(art, "Mis sobres de presupuesto");
-    if (!datos.limites.length) return art.append(el("p", "nota", "Cada límite que pones en Planes es un sobre: ahí ves cuánta plata te queda en cada uno."));
+    if (!datos.limites.length) return art.append(el("p", "nota", "Cada límite que pones en Planes es un sobre: ahí ves cuánta plata te queda en cada uno.", true));
     var ul = el("ul", "lista-simple");
     datos.limites.forEach(function (l) {
       var e = estadoLimite(l), lim = num(l.monto), queda = lim - e.gastado, li = el("li", "sobre");
-      li.append(el("strong", null, "✉️ " + (l.categoria_id != null ? nombreCategoriaVisible(l.categoria_id) : "Todo")), el("small", null, ocultos ? "••••" : (queda >= 0 ? "Te quedan " + dinero(queda) + " de " + dinero(lim) : "Te pasaste por " + dinero(-queda))), barraSimple(lim > 0 ? (e.gastado / lim) * 100 : 0, queda < 0));
+      li.append(el("strong", null, "✉️ " + (l.categoria_id != null ? nombreCategoriaVisible(l.categoria_id) : "Todo")), el("small", null, ocultos ? "••••" : (queda >= 0 ? "Te quedan " + dinero(queda) + " de " + dinero(lim) : "Te pasaste por " + dinero(-queda)), true), barraSimple(lim > 0 ? (e.gastado / lim) * 100 : 0, queda < 0));
       ul.append(li);
     });
     art.append(ul);
   }
   function wPlan(art, movs) {
     titulo(art, "Plan de quincena");
-    art.append(el("p", "nota", "Escribe cuánto te pagaron y te digo cómo repartirlo entre pagos fijos, deudas, ahorro y lo que te queda libre."));
+    art.append(el("p", "nota", "Escribe cuánto te pagaron y te digo cómo repartirlo entre pagos fijos, deudas, ahorro y lo que te queda libre.", true));
     var campos = [campoCalc("¿Cuánto te pagaron?", "pq-ingreso", "1 millón", true), campoCalc("Cuota de deudas este pago", "pq-deuda", "0", true), campoCalc("% para ahorrar", "pq-pct", "10")];
     var caja = el("div", "calc"), res = el("div");
     campos.forEach(function (f) { caja.append(f[0], f[1]); }); caja.append(res); art.append(caja);
@@ -3162,13 +3178,13 @@
       var ing = leerValor(campos[0][1].value), pctTxt = campos[2][1].value;
       var r = NovaConsejos.planQuincena(ing, { fijos: fijos, cuotaDeuda: leerValor(campos[1][1].value) || 0, pctAhorro: pctTxt === "" ? 10 : leerTasa(pctTxt) });
       res.replaceChildren();
-      if (!r) return res.append(el("p", "calc-res", "Escribe cuánto te pagaron."));
+      if (!r) return res.append(el("p", "calc-res", "Escribe cuánto te pagaron.", true));
       var ul = el("ul", "lista-simple");
       [["🏠", "Pagos fijos que faltan este mes", r.fijos], ["🕊️", "Deudas", r.deuda], ["🐖", "Ahorro", r.ahorro], ["🎉", "Libre para gastar", r.libre]].forEach(function (x) {
         var li = el("li", "consejo"); li.append(el("span", "consejo-icono", x[0])); var d = el("div"); d.append(el("strong", null, x[1]), el("small", null, dinero(x[2]))); li.append(d); ul.append(li);
       });
       res.append(ul);
-      if (!r.alcanza) res.append(el("p", "calc-res", "Ojo: lo que debes pagar es más de lo que te pagaron."));
+      if (!r.alcanza) res.append(el("p", "calc-res", "Ojo: lo que debes pagar es más de lo que te pagaron.", true));
     }
     campos.forEach(function (f) { f[1].addEventListener("input", pintarPlan); }); pintarPlan();
   }
@@ -3179,18 +3195,18 @@
     var est = leerLocal(claveSinGasto(), { mes: mes, pasados: 0, valor: 5000 });
     if (est.mes !== mes) est = { mes: mes, pasados: 0, valor: est.valor || 5000 };
     var pendientes = Math.max(0, dias - est.pasados);
-    art.append(el("p", "calc-res", dias + (dias === 1 ? " día" : " días") + " sin gastar en lo que va del mes."));
-    var l = el("label", null, "Cada día sin gastar vale"); l.setAttribute("for", "sg-valor");
+    art.append(el("p", "calc-res", dias + (dias === 1 ? " día" : " días") + " sin gastar en lo que va del mes.", true));
+    var l = el("label", null, "Cada día sin gastar vale", true); l.setAttribute("for", "sg-valor");
     var inp = el("input"); inp.id = "sg-valor"; inp.className = "campo-plata"; inp.inputMode = "numeric"; inp.value = numeroCO.format(est.valor);
     art.append(l, inp);
     var txt = el("p", "nota"); art.append(txt);
-    function pintarSG() { txt.textContent = ocultos ? "••••" : "Tienes " + dinero(pendientes * est.valor) + " por apartar (" + pendientes + (pendientes === 1 ? " día" : " días") + ")."; }
+    function pintarSG() { marcarInterfaz(txt).textContent = ocultos ? "••••" : "Tienes " + dinero(pendientes * est.valor) + " por apartar (" + pendientes + (pendientes === 1 ? " día" : " días") + ")."; }
     inp.addEventListener("change", function () { var v = leerValor(inp.value); if (v > 0) { est.valor = v; guardarLocal(claveSinGasto(), est); pintarSG(); } });
     pintarSG();
     if (!compartido(espacioActual()) && pendientes > 0 && datos.metas.length) {
       var sel = el("select"); datos.metas.forEach(function (m) { var o = el("option", null, m.nombre); o.value = m.id; sel.append(o); });
-      sel.setAttribute("aria-label", "Días sin gastar: meta de ahorro");
-      var b = el("button", "mini", "Pasar a la meta"); b.type = "button";
+      marcarInterfaz(sel).setAttribute("aria-label", "Días sin gastar: meta de ahorro");
+      var b = el("button", "mini", "Pasar a la meta", true); b.type = "button";
       b.addEventListener("click", function () {
         var m = datos.metas.find(function (x) { return String(x.id) === sel.value; }); if (!m) return;
         var monto = pendientes * est.valor; b.disabled = true;
@@ -3203,21 +3219,21 @@
   function wLugares(art) {
     titulo(art, "Dónde más gastas");
     var l = NovaConsejos.lugares(datos.movimientos, 5);
-    if (!l.length) return art.append(el("p", "nota", "Activa guardar la ubicación en Configuración y, cuando pagues, aquí ves los lugares donde más gastas."));
+    if (!l.length) return art.append(el("p", "nota", "Activa guardar la ubicación en Configuración y, cuando pagues, aquí ves los lugares donde más gastas.", true));
     var ul = el("ul", "lista-simple");
     l.forEach(function (x) {
       var li = el("li", "consejo"); li.append(el("span", "consejo-icono", "📍")); var d = el("div");
-      var a = el("a", null, "Ver en Mapas"); a.href = "https://www.google.com/maps/search/?api=1&query=" + x.lat + "," + x.lng; a.target = "_blank"; a.rel = "noopener";
+      var a = el("a", null, "Ver en Mapas", true); a.href = "https://www.google.com/maps/search/?api=1&query=" + x.lat + "," + x.lng; a.target = "_blank"; a.rel = "noopener";
       d.append(el("strong", null, x.nombre), el("small", null, ocultos ? "••••" : dinero(x.total) + " en " + x.veces + (x.veces === 1 ? " compra" : " compras")), a); li.append(d); ul.append(li);
     });
     art.append(ul);
-    var bc = el("button", "mini", "🔥 Ver mapa de calor"); bc.type = "button"; bc.addEventListener("click", abrirMapaCalor); art.append(bc);
+    var bc = el("button", "mini", "🔥 Ver mapa de calor", true); bc.type = "button"; bc.addEventListener("click", abrirMapaCalor); art.append(bc);
   }
   function wSemanasMes(art) {
     titulo(art, "En qué parte del mes gastas");
     var r = NovaConsejos.semanasDelMes(datos.movimientos);
-    if (!r) return art.append(el("p", "nota", "Cuando tengas gastos, aquí ves en qué parte del mes se te va más la plata."));
-    art.append(el("p", "calc-res", "Gastas más " + r.mayor.nombre.toLowerCase().replace("del 22 en adelante", "del 22 en adelante") + " (" + r.mayor.pct + " %)."));
+    if (!r) return art.append(el("p", "nota", "Cuando tengas gastos, aquí ves en qué parte del mes se te va más la plata.", true));
+    art.append(el("p", "calc-res", "Gastas más " + r.mayor.nombre.toLowerCase().replace("del 22 en adelante", "del 22 en adelante") + " (" + r.mayor.pct + " %).", true));
     r.filas.forEach(function (f) { var fila = el("div", "sobre"); fila.append(el("small", null, f.nombre + " · " + (ocultos ? "••••" : dinero(f.total)) + " · " + f.pct + " %"), barraSimple(f.pct)); art.append(fila); });
     explicarGrafico(art, "En qué parte del mes gastas", "Historial de gastos agrupado por día del mes", r.filas.map(function (f) {
       return [f.nombre, f.total];
@@ -3226,23 +3242,23 @@
   function wReduccion(art, movs, ciclo, ref) {
     titulo(art, "Metas de reducción");
     var metas = leerLocal("nova-reducciones", []), ant = A.enRango(datos.movimientos, A.desplazar(ciclo, ref, -1));
-    art.append(el("p", "nota", "Elige una categoría y cuánto quieres bajarla frente al periodo anterior. Se guarda en este dispositivo."));
+    art.append(el("p", "nota", "Elige una categoría y cuánto quieres bajarla frente al periodo anterior. Se guarda en este dispositivo.", true));
     var ul = el("ul", "lista-simple");
     metas.forEach(function (m, i) {
       var r = NovaConsejos.progresoReduccion(movs, ant, m.categoria_id, m.pct), li = el("li", "sobre");
       li.append(el("strong", null, "📉 " + nombreCategoriaVisible(m.categoria_id) + " −" + m.pct + " %"));
-      li.append(el("small", null, !r ? "Aún no hay gastos de esta categoría en el periodo anterior para comparar." : ocultos ? "••••" : (r.cumple ? "✅ Vas bien: llevas " + dinero(r.actual) + " y tu tope es " + dinero(r.meta) + "." : "Llevas " + dinero(r.actual) + ": te pasaste " + dinero(r.faltaParaMeta) + " de tu tope de " + dinero(r.meta) + ".")));
+      li.append(el("small", null, !r ? "Aún no hay gastos de esta categoría en el periodo anterior para comparar." : ocultos ? "••••" : (r.cumple ? "✅ Vas bien: llevas " + dinero(r.actual) + " y tu tope es " + dinero(r.meta) + "." : "Llevas " + dinero(r.actual) + ": te pasaste " + dinero(r.faltaParaMeta) + " de tu tope de " + dinero(r.meta) + "."), true));
       if (r) li.append(barraSimple(r.uso, !r.cumple));
-      var x = el("button", "mini", "Quitar"); x.type = "button";
+      var x = el("button", "mini", "Quitar", true); x.type = "button";
       x.addEventListener("click", function () { metas.splice(i, 1); guardarLocal("nova-reducciones", metas); pintarAnalisis(); });
       li.append(x); ul.append(li);
     });
     art.append(ul);
     var sel = el("select"); datos.categorias.filter(function (c) { return c.tipo === "gasto"; }).forEach(function (c) { var o = el("option", null, etiquetaCategoria(c)); o.value = c.id; sel.append(o); });
     var pct = el("select"); [5, 10, 15, 20, 30].forEach(function (v) { var o = el("option", null, "Bajar " + v + " %"); o.value = v; pct.append(o); }); pct.value = "10";
-    sel.setAttribute("aria-label", "Metas de reducción: categoría");
-    pct.setAttribute("aria-label", "Metas de reducción: porcentaje");
-    var add = el("button", "mini", "+ Agregar meta"); add.type = "button";
+    marcarInterfaz(sel).setAttribute("aria-label", "Metas de reducción: categoría");
+    marcarInterfaz(pct).setAttribute("aria-label", "Metas de reducción: porcentaje");
+    var add = el("button", "mini", "+ Agregar meta", true); add.type = "button";
     add.addEventListener("click", function () { metas.push({ categoria_id: Number(sel.value), pct: Number(pct.value) }); guardarLocal("nova-reducciones", metas); pintarAnalisis(); });
     art.append(sel, pct, add);
   }
@@ -3274,7 +3290,7 @@
     titulo(art, "Salud financiera");
     var t = A.totales(movs), deuda = resumenDeDeudas().debo;
     var s = NovaConsejos.salud({ ingresos: t.ingresos, gastos: t.gastos, saldo: saldoTotal(), gastoMensual: NovaConsejos.gastoMensualPromedio(datos.movimientos), deudaPendiente: deuda });
-    var grande = el("div", "salud-puntaje"); grande.append(el("strong", null, ocultos ? "••" : String(s.puntaje)), el("span", null, "de 100 · " + s.nivel));
+    var grande = el("div", "salud-puntaje"); grande.append(el("strong", null, ocultos ? "••" : String(s.puntaje)), el("span", null, "de 100 · " + s.nivel, true));
     var barra = el("div", "barra"), i = el("span"); i.style.width = s.puntaje + "%"; barra.append(i);
     art.append(grande, barra);
     var ul = el("ul", "lista-simple");
@@ -3287,7 +3303,7 @@
     art.append(ul);
     var gm = NovaConsejos.gastoMensualPromedio(datos.movimientos);
     if (!compartido(espacioActual()) && gm > 0 && !datos.metas.some(function (x) { return x.nombre === "Fondo de emergencia"; })) {
-      var bf = el("button", "mini", "🛟 Crear mi meta de fondo de emergencia (" + dinero(gm * 3) + ")"); bf.type = "button";
+      var bf = el("button", "mini", "🛟 Crear mi meta de fondo de emergencia (" + dinero(gm * 3) + ")", true); bf.type = "button";
       bf.addEventListener("click", function () {
         bf.disabled = true;
         fuente.crear("metas", { nombre: "Fondo de emergencia", objetivo: Math.round(gm * 3) }).then(function (m) { datos.metas.push(m); toast("¡Meta creada!", "Fondo de emergencia", pesos.format(num(m.objetivo))); pintar(); })
@@ -3297,10 +3313,10 @@
     }
   }
   function calculadora(art, tit, campos, calcular, opciones) {
-    var c = el("div", "calc"); c.append(el("strong", null, tit));
+    var c = el("div", "calc"); c.append(el("strong", null, tit, true));
     var res = el("div"), entradas = {}, avisos = [];
-    res.append(el("p", "calc-res", "Escribe los datos."));
-    if (opciones && opciones.ayuda) c.append(el("p", "nota", opciones.ayuda));
+    res.append(el("p", "calc-res", "Escribe los datos.", true));
+    if (opciones && opciones.ayuda) c.append(el("p", "nota", opciones.ayuda, true));
     campos.forEach(function (f) {
       var par = campoCalc(f.etq, f.id, f.ph || "", f.plata), input = par[1];
       if (f.fecha) { input.type = "date"; input.removeAttribute("inputmode"); }
@@ -3308,7 +3324,7 @@
       if (f.valor != null) input.value = f.plata ? numeroCO.format(f.valor) : String(f.valor);
       c.append(par[0], input);
       if (f.tasaEa) {
-        var avisoTasa = el("p", "mensaje error", AVISO_USURA);
+        var avisoTasa = el("p", "mensaje error", AVISO_USURA, true);
         avisoTasa.setAttribute("role", "alert");
         avisoTasa.hidden = true;
         c.append(avisoTasa);
@@ -3334,8 +3350,8 @@
       var resultado;
       try { resultado = calcular(v); } catch (e) { resultado = null; }
       var mensaje = opciones ? "Revisa los datos para calcular." : "Escribe los datos.";
-      res.replaceChildren(typeof resultado === "string" || !resultado ? el("p", "calc-res", resultado || mensaje) : resultado);
-      if (opciones && (resultado || opciones.avisoSiempre)) res.append(el("p", "nota", opciones.aviso || AVISO_CALCULADORA));
+      res.replaceChildren(typeof resultado === "string" || !resultado ? el("p", "calc-res", resultado || mensaje, true) : resultado);
+      if (opciones && (resultado || opciones.avisoSiempre)) res.append(el("p", "nota", opciones.aviso || AVISO_CALCULADORA, true));
     }
     Object.keys(entradas).forEach(function (k) { entradas[k].addEventListener("input", actualizar); });
     if (opciones) actualizar();
@@ -3350,13 +3366,13 @@
     var formato = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 2 });
     function dineroGmf(valor) { return ocultos ? dinero(valor) : formato.format(valor); }
     var caja = el("div", "calc");
-    caja.append(el("strong", null, "4×1000 de tus movimientos"), el("p", "nota", A.nombrePeriodo(ciclo, rango)));
+    caja.append(el("strong", null, "4×1000 de tus movimientos", true), el("p", "nota", A.nombrePeriodo(ciclo, rango)));
     var r = monedaBase() === "COP" ? C.gmfMovimientos(movs) : null;
     if (r) {
-      caja.append(el("p", "calc-res", "Egresos pagados " + dinero(r.egresos) + " · 4×1000 estimado " + dineroGmf(r.impuesto)),
-        el("p", "nota", AVISO_CALCULADORA), el("p", "nota", "Aplica el 4×1000 a todos los egresos registrados como pagados, sin descontar exenciones."));
+      caja.append(el("p", "calc-res", "Egresos pagados " + dinero(r.egresos) + " · 4×1000 estimado " + dineroGmf(r.impuesto), true),
+        el("p", "nota", AVISO_CALCULADORA, true), el("p", "nota", "Aplica el 4×1000 a todos los egresos registrados como pagados, sin descontar exenciones.", true));
     } else {
-      caja.append(el("p", "nota", monedaBase() === "COP" ? "El total de egresos supera el valor que puede calcular NOVA." : "Elige un espacio en pesos colombianos para estimar el 4×1000 de tus movimientos."));
+      caja.append(el("p", "nota", monedaBase() === "COP" ? "El total de egresos supera el valor que puede calcular NOVA." : "Elige un espacio en pesos colombianos para estimar el 4×1000 de tus movimientos.", true));
     }
     art.append(caja);
     calculadora(art, "4×1000 de un monto", [
@@ -3418,7 +3434,7 @@
       if (!r) return null;
       var resultado = el("div");
       resultado.append(el("p", "calc-res", "Saldo final " + dinero(r.saldo) + " · Total aportado " + dinero(r.aportado) +
-        " · " + (!ocultos && r.ganancia < 0 ? "Pérdida " : "Ganancia ") + dinero(Math.abs(r.ganancia))));
+        " · " + (!ocultos && r.ganancia < 0 ? "Pérdida " : "Ganancia ") + dinero(Math.abs(r.ganancia)), true));
       if (r.tabla.length) resultado.append(tablaInteresCompuesto(r.tabla));
       return resultado;
     }, { ayuda: "El aporte se hace al final de cada mes." });
@@ -3435,7 +3451,7 @@
     var detalle = el("details"), caja = el("div", "ia-tabla-caja calc-tabla-corta");
     var tabla = el("table", "ia-tabla"), thead = el("thead"), cuerpo = el("tbody"), encabezado = el("tr");
     ["Año", "Aportado", "Saldo"].forEach(function (nombre) {
-      var th = el("th", null, nombre); th.scope = "col"; encabezado.append(th);
+      var th = el("th", null, nombre, true); th.scope = "col"; encabezado.append(th);
     });
     thead.append(encabezado);
     filas.forEach(function (r) {
@@ -3445,8 +3461,8 @@
     });
     tabla.append(thead, cuerpo); caja.append(tabla);
     caja.tabIndex = 0;
-    caja.setAttribute("aria-label", "Proyección de ahorro por año");
-    detalle.append(el("summary", null, "Ver año por año"), caja);
+    marcarInterfaz(caja).setAttribute("aria-label", "Proyección de ahorro por año");
+    detalle.append(el("summary", null, "Ver año por año", true), caja);
     return detalle;
   }
 
@@ -3494,7 +3510,7 @@
       resultado.append(el("p", "nota", mejores.length === 1 ?
         "Menor total pagado · " + mejores[0] : "Empate en el menor total pagado · " + mejores.join(" y ")));
       if (ofertas.some(function (o) { return o.monto !== ofertas[0].monto; })) {
-        resultado.append(el("p", "nota", "Las ofertas prestan montos distintos. Compara el mismo monto para decidir cuál te cuesta menos."));
+        resultado.append(el("p", "nota", "Las ofertas prestan montos distintos. Compara el mismo monto para decidir cuál te cuesta menos.", true));
       }
       return resultado;
     }, { aviso: aviso, ayuda: "Completa dos ofertas y deja la tercera vacía si no la necesitas. La cuota y el total incluyen el seguro. Los intereses se muestran por separado." });
@@ -3556,7 +3572,7 @@
       });
       var mejores = r.mejores.map(function (i) { return "CDT " + (i + 1); }).join(", ");
       caja.append(lista, el("p", "calc-res", r.mejores.length === 1 ?
-        "Mayor rendimiento neto: " + mejores : "Empate en rendimiento neto: " + mejores));
+        "Mayor rendimiento neto: " + mejores : "Empate en rendimiento neto: " + mejores, true));
       return caja;
     }, { aviso: aviso, avisoSiempre: true, ayuda: "Escribe el monto, el plazo y la tasa de cada oferta. Puedes dejar vacíos el monto y el plazo del tercer CDT. Se usa un año de 365 días." });
 
@@ -3580,10 +3596,10 @@
     if (!C) return;
     var caja = el("div", "calc");
     var modo = el("select"); modo.id = "iva-modo";
-    var etiquetaModo = el("label", null, "Qué quieres calcular"); etiquetaModo.htmlFor = modo.id;
+    var etiquetaModo = el("label", null, "Qué quieres calcular", true); etiquetaModo.htmlFor = modo.id;
     [["sumar", "Sumar el IVA a un precio sin IVA"], ["sacar", "Sacar el IVA de un precio con IVA incluido"],
       ["periodo", "IVA a pagar del periodo"]].forEach(function (opcion) {
-      var opt = el("option", null, opcion[1]); opt.value = opcion[0]; modo.append(opt);
+      var opt = el("option", null, opcion[1], true); opt.value = opcion[0]; modo.append(opt);
     });
 
     var precio = el("div", "calc formulario"), periodo = el("div", "calc formulario");
@@ -3601,8 +3617,8 @@
     var descontable = campoCalc("IVA descontable por compras (COP)", "iva-descontable", "0", true);
     periodo.append(generado[0], generado[1], descontable[0], descontable[1]);
     var resultado = el("p", "calc-res"); resultado.setAttribute("role", "status");
-    caja.append(el("strong", null, "🧾 IVA para independientes"), etiquetaModo, modo, precio, periodo, resultado,
-      el("p", "nota", "Verifica con la DIAN si tus ventas son gravadas, excluidas o exentas; esta calculadora no te dice si debes responder IVA"));
+    caja.append(el("strong", null, "🧾 IVA para independientes", true), etiquetaModo, modo, precio, periodo, resultado,
+      el("p", "nota", "Verifica con la DIAN si tus ventas son gravadas, excluidas o exentas; esta calculadora no te dice si debes responder IVA", true));
 
     function monto(campo) {
       var texto = campo.value.trim();
@@ -3611,7 +3627,7 @@
     function actualizar() {
       var porPeriodo = modo.value === "periodo", incluido = modo.value === "sacar";
       precio.hidden = porPeriodo; periodo.hidden = !porPeriodo;
-      valor[0].textContent = incluido ? "Precio con IVA incluido (COP)" : "Precio sin IVA (COP)";
+      marcarInterfaz(valor[0]).textContent = incluido ? "Precio con IVA incluido (COP)" : "Precio sin IVA (COP)";
       var texto = "Escribe valores válidos para calcular.";
       if (porPeriodo) {
         var saldo = C.ivaPeriodo(monto(generado[1]), monto(descontable[1]));
@@ -3621,7 +3637,7 @@
         var r = C.ivaPrecio(monto(valor[1]), /^\d+(\.\d+)?$/.test(pct) ? Number(pct) : NaN, incluido);
         if (r) texto = "Sin IVA " + dineroEn(r.base, "COP") + " · IVA " + dineroEn(r.iva, "COP") + " · Con IVA " + dineroEn(r.total, "COP");
       }
-      resultado.textContent = texto;
+      marcarInterfaz(resultado).textContent = texto;
     }
     [valor[1], generado[1], descontable[1]].forEach(function (campo) {
       if (ocultos) campo.type = "password";
@@ -3681,10 +3697,10 @@
     var reto = aceptado ? aceptado.reto : A.retoDeLaSemana(semana.indice, datos.categorias);
     titulo(art, "Reto de ahorro semanal");
     if (reto) {
-      art.append(el("strong", null, reto.titulo), el("p", "nota", "Desde el lunes, pasa la semana sin gastos en " + reto.nombre + "."));
+      art.append(el("strong", null, reto.titulo), el("p", "nota", "Desde el lunes, pasa la semana sin gastos en " + reto.nombre + ".", true));
       if (aceptado) {
         var vaBien = A.cumplioReto(reto, movimientos, semana.desde);
-        art.append(el("p", "nota", vaBien ? "Vas bien. La semana termina el domingo." : "Ya anotaste un gasto en esta categoría esta semana."));
+        art.append(el("p", "nota", vaBien ? "Vas bien. La semana termina el domingo." : "Ya anotaste un gasto en esta categoría esta semana.", true));
       } else {
         art.append(botonHabito("Aceptar reto", function () {
           if (!guardarRetos(actualizado.concat({ desde: semana.desde, reto: reto }))) return toast("No se pudo guardar el reto en este teléfono");
@@ -3692,34 +3708,34 @@
         }));
       }
     } else {
-      art.append(el("p", "nota", "Aún no tienes una categoría de gastos que coincida con los retos."));
+      art.append(el("p", "nota", "Aún no tienes una categoría de gastos que coincida con los retos.", true));
     }
     var anteriorAceptado = actualizado.slice().reverse().find(function (r) { return typeof r.cumplido === "boolean"; });
-    if (anteriorAceptado) art.append(el("p", "nota", anteriorAceptado.cumplido ? "Cumpliste el último reto cerrado." : "El último reto cerrado quedó sin cumplir."));
+    if (anteriorAceptado) art.append(el("p", "nota", anteriorAceptado.cumplido ? "Cumpliste el último reto cerrado." : "El último reto cerrado quedó sin cumplir.", true));
     var logros = A.insigniasReto(actualizado);
-    art.append(el("p", "nota", logros.total + (logros.total === 1 ? " semana cumplida" : " semanas cumplidas")));
+    art.append(el("p", "nota", logros.total + (logros.total === 1 ? " semana cumplida" : " semanas cumplidas"), true));
     var insignias = el("div", "reto-logros");
-    logros.insignias.forEach(function (n) { insignias.append(el("span", "chip", "🏅 " + n + (n === 1 ? " semana" : " semanas"))); });
+    logros.insignias.forEach(function (n) { insignias.append(el("span", "chip", "🏅 " + n + (n === 1 ? " semana" : " semanas"), true)); });
     art.append(insignias);
     if (inicio) return;
     var anterior = el("details", "reto-anterior");
-    anterior.append(el("summary", null, "Reto de ahorro de 52 semanas"));
+    anterior.append(el("summary", null, "Reto de ahorro de 52 semanas", true));
     art.append(anterior);
     wReto52(anterior);
   }
 
   function wReto52(art) {
-    art.append(el("p", "nota", "La semana 1 ahorras el valor base, la 2 el doble, la 3 el triple… Marca cada semana que cumplas. Se guarda en este dispositivo."));
+    art.append(el("p", "nota", "La semana 1 ahorras el valor base, la 2 el doble, la 3 el triple… Marca cada semana que cumplas. Se guarda en este dispositivo.", true));
     var base = leerLocal("nova-reto-base", 1000), hechas = leerLocal("nova-reto-hechas", []);
-    var l = el("label", null, "Valor base de la semana 1"); l.setAttribute("for", "reto-base");
+    var l = el("label", null, "Valor base de la semana 1", true); l.setAttribute("for", "reto-base");
     var inp = el("input"); inp.id = "reto-base"; inp.className = "campo-plata"; inp.inputMode = "numeric"; inp.value = numeroCO.format(base);
     var resumen = el("p", "calc-res"), grid = el("div", "reto-semanas");
     function pintarReto() {
       var r = NovaConsejos.reto52(base, hechas);
-      resumen.textContent = "Llevas " + dinero(r.ahorrado) + " de " + dinero(r.total) + " (" + hechas.length + " de 52 semanas).";
+      marcarInterfaz(resumen).textContent = "Llevas " + dinero(r.ahorrado) + " de " + dinero(r.total) + " (" + hechas.length + " de 52 semanas).";
       grid.replaceChildren();
       r.semanas.forEach(function (s) {
-        var b = el("button", "reto-sem" + (s.hecho ? " hecha" : ""), String(s.semana)); b.type = "button"; b.title = "Semana " + s.semana + ": " + dinero(s.valor);
+        var b = el("button", "reto-sem" + (s.hecho ? " hecha" : ""), String(s.semana)); b.type = "button"; marcarInterfaz(b).title = "Semana " + s.semana + ": " + dinero(s.valor);
         b.setAttribute("aria-pressed", String(s.hecho));
         b.addEventListener("click", function () {
           var i = hechas.indexOf(s.semana); if (i >= 0) hechas.splice(i, 1); else hechas.push(s.semana);
@@ -3743,10 +3759,12 @@
   }
   function pintarSaludo(vacio) {
     var h = new Date().getHours(), nombre = (fuente && fuente.nombre ? String(fuente.nombre).split(" ")[0] : "");
-    $("saludo").textContent = (h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches") + (nombre ? ", " + nombre : "") + " 👋";
-    if (vacio) $("lista-inicio").prepend(el("p", "saludo-vacio", "¡Hola" + (nombre ? ", " + nombre : "") + "!"));
+    marcarInterfaz($("saludo")).textContent = (h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches") + (nombre ? ", " + nombre : "") + " 👋";
+    if (vacio) $("lista-inicio").prepend(el("p", "saludo-vacio", "¡Hola" + (nombre ? ", " + nombre : "") + "!", true));
   }
   function compartirTexto(titulo, texto) {
+    titulo = traducirInterfaz(titulo);
+    texto = texto.split("\n").map(traducirInterfaz).join("\n");
     var P = (window.Capacitor && window.Capacitor.Plugins) || {};
     if (enApp && P.Share) return P.Share.share({ title: titulo, text: texto, dialogTitle: titulo }).catch(function () { /* cancelado */ });
     if (navigator.share) return navigator.share({ title: titulo, text: texto }).catch(function () { /* cancelado */ });
@@ -3754,6 +3772,8 @@
     return Promise.resolve();
   }
   async function compartirEnlace(titulo, texto, url) {
+    titulo = traducirInterfaz(titulo);
+    texto = traducirInterfaz(texto);
     var P = (window.Capacitor && window.Capacitor.Plugins) || {};
     try {
       if (enApp && P.Share) await P.Share.share({ title: titulo, text: texto, url: url, dialogTitle: titulo });
@@ -3811,7 +3831,7 @@
     explicarGrafico(art, nombre, periodoGrafico({ desde: desde, hasta: hasta }), filas);
   }
 
-  function titulo(art, texto) { art.append(el("h2", "titulo-widget", texto)); }
+  function titulo(art, texto) { art.append(el("h2", "titulo-widget", texto, true)); }
 
   function wRapida(art, movs, ciclo, ref) {
     titulo(art, "Vista rápida");
@@ -3833,10 +3853,10 @@
   function wCategorias(art, movs, ciclo, ref, rango) {
     titulo(art, "Gastos por categoría");
     var filas = A.porCategoria(movs), total = filas.reduce(function (s, f) { return s + f.total; }, 0);
-    if (!filas.length) { art.append(el("p", "vacio", "Sin gastos en este periodo.")); return; }
+    if (!filas.length) { art.append(el("p", "vacio", "Sin gastos en este periodo.", true)); return; }
     var NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 120 120"); svg.setAttribute("class", "dona"); svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Gastos por categoría: " + filas.map(function (f) { return nombreCategoriaVisible(f.id) + " " + dinero(f.total); }).join(", "));
+    marcarInterfaz(svg).setAttribute("aria-label", "Gastos por categoría: " + filas.map(function (f) { return nombreCategoriaVisible(f.id) + " " + dinero(f.total); }).join(", "));
     var acumulado = 0, R = 46, L = 2 * Math.PI * R;
     filas.forEach(function (f) {
       var c = document.createElementNS(NS, "circle");
@@ -3851,7 +3871,7 @@
       svg.append(c);
     });
     var centro = el("div", "dona-centro");
-    centro.append(el("strong", null, dinero(total)), el("small", null, "gastado"));
+    centro.append(el("strong", null, dinero(total)), el("small", null, "gastado", true));
     var caja = el("div", "dona-caja"); caja.append(svg, centro);
     art.append(caja);
     var ul = el("ul", "por-categoria");
@@ -3862,7 +3882,7 @@
       var nombre = el("span", "cat-nombre"); nombre.append(punto, document.createTextNode(etiquetaCategoria(c)));
       li.append(nombre, el("strong", null, dinero(f.total)), el("small", "nota", Math.round((f.total / total) * 100) + "%"));
       li.tabIndex = 0; li.setAttribute("role", "button");
-      li.title = "Ver los movimientos de " + c.nombre;
+      marcarInterfaz(li).title = "Ver los movimientos de " + c.nombre;
       li.addEventListener("click", function () {
         abrirBusqueda({ categoriaId: f.id, desde: A.claveDia(rango.desde), hasta: A.claveDia(new Date(rango.hasta.getTime() - 1)), tipo: "gasto" });
       });
@@ -3870,8 +3890,8 @@
     });
     art.append(ul);
     if (filas.length > 6) {
-      var ver = el("button", "enlace", "Ver todas"); ver.type = "button";
-      ver.addEventListener("click", function () { ul.classList.toggle("todas"); ver.textContent = ul.classList.contains("todas") ? "Ver menos" : "Ver todas"; });
+      var ver = el("button", "enlace", "Ver todas", true); ver.type = "button";
+      ver.addEventListener("click", function () { ul.classList.toggle("todas"); marcarInterfaz(ver).textContent = ul.classList.contains("todas") ? "Ver menos" : "Ver todas"; });
       art.append(ver);
     }
     explicarGrafico(art, "Gastos por categoría", periodoGrafico(rango), [["Gasto total", total]].concat(filas.map(function (f) {
@@ -3882,7 +3902,7 @@
   function wEtiquetas(art, movs, ciclo, ref, rango) {
     titulo(art, "Gasto por etiqueta");
     var filas = A.porEtiqueta(movs);
-    if (!filas.length) { art.append(el("p", "vacio", "Sin gastos con etiquetas en este periodo. Usa #etiqueta al registrar.")); return; }
+    if (!filas.length) { art.append(el("p", "vacio", "Sin gastos con etiquetas en este periodo. Usa #etiqueta al registrar.", true)); return; }
     var max = filas[0].total, ul = el("ul", "por-categoria");
     filas.forEach(function (f) {
       var li = el("li", "cat-fila");
@@ -3955,26 +3975,26 @@
     var s = A.serie(datos.movimientos, ciclo, ref, 8);
     var svg = lineaSVG(s.map(function (x) { return x.gastos; }), s.map(function (x) { return x.etiqueta; }), "gastos");
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Gastos por periodo: " + s.map(function (x) { return x.etiqueta + " " + dinero(x.gastos); }).join(", "));
+    marcarInterfaz(svg).setAttribute("aria-label", "Gastos por periodo: " + s.map(function (x) { return x.etiqueta + " " + dinero(x.gastos); }).join(", "));
     art.append(svg);
     var actual = s[s.length - 1], anterior = s[s.length - 2];
     if (anterior && anterior.gastos > 0) {
       var cambio = Math.round(((actual.gastos - anterior.gastos) / anterior.gastos) * 100);
-      art.append(el("p", "nota " + (cambio > 0 ? "mal" : "bien"), (cambio > 0 ? "Subió " : "Bajó ") + Math.abs(cambio) + "% frente al periodo anterior."));
+      art.append(el("p", "nota " + (cambio > 0 ? "mal" : "bien"), (cambio > 0 ? "Subió " : "Bajó ") + Math.abs(cambio) + "% frente al periodo anterior.", true));
     }
     graficarSerieIA(art, "Tendencia de gastos", ciclo, s, false);
   }
 
   function wProyeccion(art) {
     titulo(art, "Balance futuro");
-    art.append(el("p", "nota", "Proyección a 90 días según tu promedio de los últimos 90 días (sin contar los límites)."));
+    art.append(el("p", "nota", "Proyección a 90 días según tu promedio de los últimos 90 días (sin contar los límites).", true));
     var p = A.proyeccion(datos.movimientos, saldoTotal());
     var svg = lineaSVG(p.map(function (x) { return x.saldo; }), ["Hoy", "30d", "60d", "90d"], p[3].saldo < p[0].saldo ? "baja" : "sube");
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Balance proyectado: " + p.map(function (x) { return x.dias + " días " + dinero(x.saldo); }).join(", "));
+    marcarInterfaz(svg).setAttribute("aria-label", "Balance proyectado: " + p.map(function (x) { return x.dias + " días " + dinero(x.saldo); }).join(", "));
     art.append(svg);
     var fila = el("div", "fila-proyeccion");
-    fila.append(el("span", "nota", "Proyectado en 90 días"), el("strong", p[3].saldo < 0 ? "negativo" : "positivo", (p[3].saldo < 0 ? "−" : "") + dinero(Math.abs(p[3].saldo))));
+    fila.append(el("span", "nota", "Proyectado en 90 días", true), el("strong", p[3].saldo < 0 ? "negativo" : "positivo", (p[3].saldo < 0 ? "−" : "") + dinero(Math.abs(p[3].saldo))));
     art.append(fila);
     explicarGrafico(art, "Balance futuro", "Proyección de hoy a 90 días", p.map(function (x) {
       return [x.dias + " días", x.saldo];
@@ -4029,7 +4049,7 @@
     cuentaId: "filtro-cuenta", montoMin: "filtro-monto-min", montoMax: "filtro-monto-max"
   };
   function llenarTiposDeducibles(selector) {
-    var sinMarca = el("option", null, "Sin marcar");
+    var sinMarca = el("option", null, "Sin marcar", true);
     sinMarca.value = "";
     selector.replaceChildren(sinMarca);
     A.tiposDeducibles.forEach(function (t) {
@@ -4055,7 +4075,7 @@
     var topes = leerLocal(clave, {}) || {}, cont = $("deducibles-tipos");
     cont.replaceChildren();
     A.deduciblesDelAno(datos.movimientos, selector.value).forEach(function (f) {
-      var caja = el("article", "tarjeta formulario"), entrada = el("input"), etiqueta = el("label", null, "Tope (UVT)");
+      var caja = el("article", "tarjeta formulario"), entrada = el("input"), etiqueta = el("label", null, "Tope (UVT)", true);
       entrada.id = f.tipo + "-tope";
       etiqueta.htmlFor = entrada.id;
       entrada.type = "number";
@@ -4093,12 +4113,12 @@
     lote.movimientos.forEach(function (m, i) {
       var fila = el("li", "tarjeta formulario");
       fila.append(el("strong", null, (i + 1) + ". " + (m.descripcion || "Sin descripción")),
-        el("small", "nota", ocultos ? dinero(0) : "Rango aproximado · " + dinero(m.rango[0]) + " a menos de " + dinero(m.rango[1])));
+        el("small", "nota", ocultos ? dinero(0) : "Rango aproximado · " + dinero(m.rango[0]) + " a menos de " + dinero(m.rango[1]), true));
       if (lote.revisado) {
         var s = lote.sugerencias.find(function (x) { return x.movimiento_id === m.id; });
         var c = s && categoria(s.categoria_id);
         var actual = datos.movimientos.find(function (x) { return x.id === m.id; });
-        if (c && actual && actual.categoria_id === c.id) fila.append(el("small", "nota", "Guardado · " + c.nombre));
+        if (c && actual && actual.categoria_id === c.id) fila.append(el("small", "nota", "Guardado · " + c.nombre, true));
         else if (c && actual && sinCategoriaParaLote(actual)) {
           var label = el("label", "chip-opcion"), aceptar = el("input");
           aceptar.type = "checkbox";
@@ -4110,7 +4130,7 @@
           });
           label.append(aceptar, document.createTextNode(" Aceptar " + c.nombre));
           fila.append(label);
-        } else fila.append(el("small", "nota", "Sin sugerencia válida"));
+        } else fila.append(el("small", "nota", "Sin sugerencia válida", true));
       }
       lista.append(fila);
     });
@@ -4130,8 +4150,8 @@
   $("categorizar-preguntar").addEventListener("click", function () {
     var lote = loteCategorias;
     if (ocultos || !loteVigente(lote) || lote.ocupado || lote.revisado) return;
-    if (!lote.categorias.length) return mensaje("categorizar-mensaje", "Crea una categoría para pedir sugerencias.", true);
-    if (!cliente || fuente.demo) return mensaje("categorizar-mensaje", "Inicia sesión con tu cuenta para usar NOVA.", true);
+    if (!lote.categorias.length) return mensajeInterfaz("categorizar-mensaje", "Crea una categoría para pedir sugerencias.", true);
+    if (!cliente || fuente.demo) return mensajeInterfaz("categorizar-mensaje", "Inicia sesión con tu cuenta para usar NOVA.", true);
     lote.ocupado = true;
     mensaje("categorizar-mensaje", "");
     pintarLoteCategorias();
@@ -4142,7 +4162,7 @@
       if (!vigente() || !texto) return;
       lote.sugerencias = NovaRespuestas.leerSugerenciasCategoria(texto, lote.movimientos, lote.categorias);
       lote.revisado = lote.sugerencias.length > 0;
-      mensaje("categorizar-mensaje", lote.revisado ? "Marca las sugerencias que quieras aceptar. Las demás quedan sin cambios." : "NOVA no encontró sugerencias válidas.");
+      mensajeInterfaz("categorizar-mensaje", lote.revisado ? "Marca las sugerencias que quieras aceptar. Las demás quedan sin cambios." : "NOVA no encontró sugerencias válidas.");
       if (pilaCapas[pilaCapas.length - 1] === "pantalla-chat") cerrarCapa();
     }).finally(function () {
       lote.ocupado = false;
@@ -4171,7 +4191,7 @@
         actualizarCategoriasLote(lote, hechos, true);
       } } : null;
       toast(hechos.length ? hechos.length + (deshacer ? " cambios deshechos" : " movimientos categorizados") :
-        (fallos.length ? "No se pudo guardar el cambio" : "No había cambios disponibles"), detalle || null, null, accion);
+        (fallos.length ? "No se pudo guardar el cambio" : "No había cambios disponibles"), detalle.replace(detalle.trim(), function (texto) { return traducirInterfaz(texto); }) || null, null, accion);
       return fallos;
     });
   }
@@ -4187,7 +4207,7 @@
       lote.ocupado = false;
       if (loteCategorias !== lote) return;
       pintarLoteCategorias();
-      if (fallos.length) mensaje("categorizar-mensaje", "Puedes volver a aplicar los cambios que quedaron pendientes.", true);
+      if (fallos.length) mensajeInterfaz("categorizar-mensaje", "Puedes volver a aplicar los cambios que quedaron pendientes.", true);
       else if (pilaCapas[pilaCapas.length - 1] === "pantalla-categorizar-lote") cerrarCapa();
     });
   });
@@ -4208,17 +4228,17 @@
     $("btn-categorizar-lote").disabled = ocultos;
     document.querySelectorAll("#buscar-tipo button").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.tipo === filtros.tipo)); });
     var selCat = $("filtro-categoria");
-    selCat.replaceChildren(el("option", null, "Todas"));
+    selCat.replaceChildren(el("option", null, "Todas", true));
     selCat.firstChild.value = "";
     datos.categorias.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre); }).forEach(function (c) {
-      var o = el("option", null, etiquetaCategoria(c) + (c.tipo === "ingreso" ? " (ingreso)" : "")); o.value = c.id; o.selected = c.id === filtros.categoriaId; selCat.append(o);
+      var o = el("option", null, etiquetaCategoria(c) + (c.tipo === "ingreso" ? " (ingreso)" : ""), c.tipo === "ingreso"); o.value = c.id; o.selected = c.id === filtros.categoriaId; selCat.append(o);
     });
     var selEt = $("filtro-etiqueta");
-    selEt.replaceChildren(el("option", null, "Todas"));
+    selEt.replaceChildren(el("option", null, "Todas", true));
     selEt.firstChild.value = "";
     etiquetasUsadas().forEach(function (e) { var o = el("option", null, "#" + e); o.value = e; o.selected = e === filtros.etiqueta; selEt.append(o); });
     var selCuenta = $("filtro-cuenta");
-    selCuenta.replaceChildren(el("option", null, "Todas"));
+    selCuenta.replaceChildren(el("option", null, "Todas", true));
     selCuenta.firstChild.value = "";
     datos.cuentas.forEach(function (c) {
       var o = el("option", null, c.nombre);
@@ -4231,14 +4251,14 @@
     });
     $("buscar-orden").value = filtros.orden;
     var activos = filtrosActivos();
-    $("btn-filtros").textContent = activos ? "Filtros (" + activos + ")" : "Filtros";
+    marcarInterfaz($("btn-filtros")).textContent = activos ? "Filtros (" + activos + ")" : "Filtros";
     var r = resultadosBusqueda(), t = A.totales(r);
-    $("buscar-resumen").textContent = r.length + (r.length === 1 ? " movimiento" : " movimientos") + " · " + (ocultos ? "$ ••••" : (t.neto < 0 ? "−" : "+") + pesos.format(Math.abs(t.neto)));
+    marcarInterfaz($("buscar-resumen")).textContent = r.length + (r.length === 1 ? " movimiento" : " movimientos") + " · " + (ocultos ? "$ ••••" : (t.neto < 0 ? "−" : "+") + pesos.format(Math.abs(t.neto)));
     if (filtros.orden === "recientes" || filtros.orden === "antiguos") listaPorDia($("lista-buscar"), r, "No hay movimientos con esa búsqueda.");
     else {
       var cont = $("lista-buscar"), ul = el("ul", "lista-mov");
       cont.replaceChildren(ul);
-      if (!r.length) cont.replaceChildren(el("p", "vacio", "No hay movimientos con esa búsqueda."));
+      if (!r.length) cont.replaceChildren(el("p", "vacio", "No hay movimientos con esa búsqueda.", true));
       r.forEach(function (m) { ul.append(filaMovimiento(m, true)); });
     }
   }
@@ -4274,10 +4294,10 @@
   var AVISO_USURA = "Esta tasa supera la de usura";
   $("aj-usura").addEventListener("change", function (e) {
     var texto = e.target.value.trim(), tasa = texto ? A.porcentajeValido(texto) : "";
-    if (texto && !(tasa > 0)) return mensaje("aj-usura-mensaje", "Escribe una tasa mayor que cero o deja el campo vacío.", true);
+    if (texto && !(tasa > 0)) return mensajeInterfaz("aj-usura-mensaje", "Escribe una tasa mayor que cero o deja el campo vacío.", true);
     if (fuente.demo) fuente.tasaUsura = tasa;
-    else if (!guardarLocal(claveComodidad("usura"), tasa)) return mensaje("aj-usura-mensaje", "No se pudo guardar en este dispositivo.", true);
-    mensaje("aj-usura-mensaje", "Guardado en este dispositivo.");
+    else if (!guardarLocal(claveComodidad("usura"), tasa)) return mensajeInterfaz("aj-usura-mensaje", "No se pudo guardar en este dispositivo.", true);
+    mensajeInterfaz("aj-usura-mensaje", "Guardado en este dispositivo.");
     pintarAnalisis();
     pintarUsuraTarjeta();
   });
@@ -4291,7 +4311,7 @@
     var inicial = (fuente.email || "?").trim().charAt(0).toUpperCase();
     $("avatar").textContent = inicial; $("perfil-avatar").textContent = inicial;
     $("aj-ciclo").textContent = Periodos.CICLOS[cicloEfectivo()] + (datos.perfil.presupuesto_monto ? " · " + dinero(num(datos.perfil.presupuesto_monto)) : "");
-    $("aj-categorias").textContent = "Categorías (" + datos.categorias.length + ")";
+    marcarInterfaz($("aj-categorias")).textContent = "Categorías (" + datos.categorias.length + ")";
     $("perfil-ubicacion").checked = !!datos.perfil.guardar_ubicacion;
     $("perfil-seguro").checked = datos.perfil.mostrar_seguro !== false;
     // Periodo de presupuesto
@@ -4301,7 +4321,7 @@
       var r = Periodos.periodo(c);
       var lab = el("label", "opcion");
       var radio = el("input"); radio.type = "radio"; radio.name = "ciclo"; radio.value = c; radio.checked = c === cicloEfectivo();
-      var txt = el("span"); txt.append(el("strong", null, Periodos.CICLOS[c]), el("small", null, fechaCorta.format(r.desde) + " – " + fechaCorta.format(new Date(r.hasta.getTime() - 1))));
+      var txt = el("span"); txt.append(el("strong", null, Periodos.CICLOS[c], true), el("small", null, fechaCorta.format(r.desde) + " – " + fechaCorta.format(new Date(r.hasta.getTime() - 1))));
       lab.append(radio, txt);
       cont.append(lab);
     });
@@ -4309,14 +4329,14 @@
       $("presupuesto-monto").value = datos.perfil.presupuesto_monto ? pesos.format(num(datos.perfil.presupuesto_monto)) : "";
     }
     pintarCategoriasAjustes(); pintarComunes(); pintarEtiquetas(); pintarProgramadas(); pintarCuentas();
-    $("exp-movimientos").textContent = "Todos tus espacios · " + filasDeTodosLosEspacios("movimientos").length + " movimientos";
-    $("exp-categorias").textContent = "Categorías · " + datos.categorias.length;
-    $("exp-limites").textContent = "Presupuesto y límites · " + (datos.limites.length + (datos.perfil.presupuesto_monto ? 1 : 0));
+    marcarInterfaz($("exp-movimientos")).textContent = "Todos tus espacios · " + filasDeTodosLosEspacios("movimientos").length + " movimientos";
+    marcarInterfaz($("exp-categorias")).textContent = "Categorías · " + datos.categorias.length;
+    marcarInterfaz($("exp-limites")).textContent = "Presupuesto y límites · " + (datos.limites.length + (datos.perfil.presupuesto_monto ? 1 : 0));
   }
 
   function guardarPerfil(cambios, idMensaje, textoOk) {
     return fuente.guardarPerfil(cambios).then(function (p) {
-      datos.perfil = p; mensaje(idMensaje, textoOk); pintar();
+      datos.perfil = p; mensajeInterfaz(idMensaje, textoOk); pintar();
     }).catch(function (err) { mensaje(idMensaje, err.message, true); pintar(); });
   }
   $("form-presupuesto").addEventListener("submit", function (e) {
@@ -4324,7 +4344,7 @@
     if (enEspacioAjeno()) return toast(avisoSoloDuena);
     var txt = $("presupuesto-monto").value.trim();
     var monto = txt ? leerValor(txt) : null;
-    if (txt && !(monto > 0)) return mensaje("presupuesto-mensaje", "No entendí el valor. Escribe por ejemplo 1 millón.", true);
+    if (txt && !(monto > 0)) return mensajeInterfaz("presupuesto-mensaje", "No entendí el valor. Escribe por ejemplo 1 millón.", true);
     var elegido = document.querySelector("#lista-ciclos input:checked");
     guardarPerfil({ presupuesto_monto: monto, presupuesto_ciclo: elegido ? elegido.value : "mensual" }, "presupuesto-mensaje", "Guardado.");
     desfaseInicio = 0;
@@ -4356,14 +4376,14 @@
     var cont = $("lista-categorias");
     cont.replaceChildren();
     var grupos = categoriasAgrupadas(tipoCategorias, $("cat-buscar").value);
-    if (!grupos.length) cont.append(el("p", "vacio", "No hay categorías con ese nombre."));
+    if (!grupos.length) cont.append(el("p", "vacio", "No hay categorías con ese nombre.", true));
     grupos.forEach(function (g) {
       cont.append(el("h3", "grupo-titulo", g.grupo));
       var ul = el("ul", "lista-simple");
       g.categorias.forEach(function (c) {
         var li = el("li", "fila-categoria");
         li.tabIndex = 0; li.setAttribute("role", "button");
-        var txt = el("span", "mov-texto"); txt.append(el("strong", null, c.nombre), el("small", null, usosCategoria(c.id) + " movimientos"));
+        var txt = el("span", "mov-texto"); txt.append(el("strong", null, c.nombre), el("small", null, usosCategoria(c.id) + " movimientos", true));
         li.append(pintarIcono(el("span", "mov-icono chico"), c), txt, el("span", "flecha", "›"));
         li.addEventListener("click", function () { abrirCategoria(c); });
         li.addEventListener("keydown", function (e) { if (e.key === "Enter") abrirCategoria(c); });
@@ -4384,7 +4404,7 @@
     catForm = c ? { tipo: c.tipo, icono: iconoCategoria(c), color: colorDe(c).charAt(0) === "#" ? colorDe(c) : "#2ee06f", grupo: A.grupoDe(c) }
       : { tipo: tipo || "gasto", icono: "⭐", color: "#2ee06f", grupo: tipo === "ingreso" ? "Otros Ingresos" : "Otros" };
     catColorInicial = catForm.color;
-    $("cat-titulo").textContent = c ? "Editar categoría" : "Nueva categoría";
+    marcarInterfaz($("cat-titulo")).textContent = c ? "Editar categoría" : "Nueva categoría";
     $("cat-nombre").value = c ? c.nombre : "";
     $("cat-borrar").hidden = !c;
     $("cat-icono-buscar").value = "";
@@ -4440,10 +4460,10 @@
   $("form-categoria").addEventListener("submit", function (e) {
     e.preventDefault();
     var nombre = $("cat-nombre").value.trim();
-    if (!nombre) return mensaje("cat-mensaje", "Escribe el nombre de la categoría.", true);
+    if (!nombre) return mensajeInterfaz("cat-mensaje", "Escribe el nombre de la categoría.", true);
     var repetida = datos.categorias.some(function (c) { return c.tipo === catForm.tipo && c.nombre.toLowerCase() === nombre.toLowerCase() && (!catActual || c.id !== catActual.id); });
-    if (repetida) return mensaje("cat-mensaje", "Ya tienes una categoría con ese nombre.", true);
-    if ($("cat-emoji").value.trim() && !A.emojiPegado($("cat-emoji").value)) return mensaje("cat-mensaje", "Pega un solo emoji.", true);
+    if (repetida) return mensajeInterfaz("cat-mensaje", "Ya tienes una categoría con ese nombre.", true);
+    if ($("cat-emoji").value.trim() && !A.emojiPegado($("cat-emoji").value)) return mensajeInterfaz("cat-mensaje", "Pega un solo emoji.", true);
     var actual = catActual, origen = fuente, icono = catForm.icono, cb = alGuardarCategoria;
     var cambioIcono = !actual || icono !== iconoCategoria(actual);
     var fila = { nombre: nombre, tipo: catForm.tipo, color: catForm.color, grupo: catForm.grupo };
@@ -4472,7 +4492,7 @@
   $("cat-borrar").addEventListener("click", function () {
     if (!catActual) return;
     var n = usosCategoria(catActual.id);
-    if (!confirm("¿Borrar la categoría «" + catActual.nombre + "»?" + (n ? " Sus " + n + " movimientos quedarán sin categoría (no se borran)." : ""))) return;
+    if (!confirm(traducirInterfaz("¿Borrar la categoría «" + catActual.nombre + "»?" + (n ? " Sus " + n + " movimientos quedarán sin categoría (no se borran)." : "")))) return;
     var id = catActual.id;
     fuente.borrar("categorias", id).then(function () {
       datos.categorias = datos.categorias.filter(function (c) { return c.id !== id; });
@@ -4492,7 +4512,7 @@
   }
   function filaElegir(c, nombre) {
     var b = el("button", "fila-elegir"); b.type = "button";
-    b.append(pintarIcono(el("span", "mov-icono chico"), c || { icono: "otro", color: "#2ee06f" }), el("span", null, nombre || c.nombre));
+    b.append(pintarIcono(el("span", "mov-icono chico"), c || { icono: "otro", color: "#2ee06f" }), el("span", null, nombre || c.nombre, !c));
     b.addEventListener("click", function () { var cb = alElegirCategoria; cerrarCapa(); if (cb) cb(c); });
     return b;
   }
@@ -5074,16 +5094,17 @@
   var editorActual = null;
   function abrirEditor(cfg) {
     editorActual = cfg;
+    $("editar-titulo").toggleAttribute("data-traducir", !!cfg.traducir);
     $("editar-titulo").textContent = cfg.titulo;
     var caja = $("editar-campos");
     caja.replaceChildren();
     if (cfg.ayuda) caja.append(el("p", "nota", cfg.ayuda));
     cfg.campos.forEach(function (f, i) {
-      var id = "editar-c" + i, etq = el("label", null, f.etiqueta), ent;
+      var id = "editar-c" + i, etq = el("label", null, f.etiqueta, cfg.traducir), ent;
       etq.setAttribute("for", id);
       if (f.tipo === "select") {
         ent = el("select");
-        f.opciones.forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; op.selected = String(o[0]) === String(f.valor); ent.append(op); });
+        f.opciones.forEach(function (o) { var op = el("option", null, o[1], cfg.traducir); op.value = o[0]; op.selected = String(o[0]) === String(f.valor); ent.append(op); });
       } else {
         ent = el("input");
         if (f.tipo === "plata") {
@@ -5115,6 +5136,7 @@
       mostrarDias();
     }
     $("editar-borrar").hidden = !cfg.borrar;
+    $("editar-borrar").toggleAttribute("data-traducir", !!cfg.traducir);
     $("editar-borrar").textContent = cfg.textoBorrar || "🗑 Borrar";
     mensaje("editar-mensaje", "");
     abrirCapa("hoja-editar");
@@ -5152,14 +5174,14 @@
     var boton = e.target.querySelector("button[type=submit]");
     boton.disabled = true;
     cfg.guardar(valores).then(function () { cerrarCapa(); pintar(); toast("✓ Cambios guardados"); })
-      .catch(function (err) { mensaje("editar-mensaje", "No se pudo guardar: " + err.message, true); })
+      .catch(function (err) { (cfg.traducir ? mensajeInterfaz : mensaje)("editar-mensaje", "No se pudo guardar: " + (cfg.protegerMontos && cfg.traducir ? traducirInterfaz(err.message) : err.message), true); })
       .finally(function () { boton.disabled = false; });
   });
   $("editar-borrar").addEventListener("click", function () {
     var cfg = editorActual;
-    if (!cfg || !cfg.borrar || !confirm(cfg.confirmar || "¿Borrar esto?")) return;
+    if (!cfg || !cfg.borrar || !confirm(cfg.traducir ? traducirInterfaz(cfg.confirmar || "¿Borrar esto?") : (cfg.confirmar || "¿Borrar esto?"))) return;
     cfg.borrar().then(function () { cerrarCapa(); pintar(); toast(cfg.avisoBorrado || "Borrado"); })
-      .catch(function (err) { mensaje("editar-mensaje", "No se pudo borrar: " + err.message, true); });
+      .catch(function (err) { (cfg.traducir ? mensajeInterfaz : mensaje)("editar-mensaje", "No se pudo borrar: " + (cfg.protegerMontos && cfg.traducir ? traducirInterfaz(err.message) : err.message), true); });
   });
   var TIPOS_CUENTA = [["debito", "Débito"], ["ahorro", "Ahorros"], ["efectivo", "Efectivo"], ["credito", "Crédito"]];
 
@@ -12170,7 +12192,7 @@
           return general.ok ? resultadoPantallazo(general.monto, "gasto", null, null) : { r: null };
         }
         var rec = recibo.leerRecibo(textoLeido);
-        if (!rec.ok) return { r: null, texto: rec.comercio ? rec.comercio + " " : "", error: rec.error };
+        if (!rec.ok) return { r: null, texto: rec.comercio ? rec.comercio + " " : "", error: traducirInterfaz(rec.error) };
         var texto = numeroCO.format(rec.monto) + " " + (rec.comercio || "Compra");
         var r = Parser.interpretar(texto);
         // La descripción es el nombre del negocio completo, sin quitarle palabras como "La" o "El".
@@ -12576,10 +12598,10 @@
         texto = plan.texto;
       }
       var aviso = $("aviso-version-texto");
-      if (aviso.textContent !== texto) aviso.textContent = texto;
+      if (aviso.textContent !== texto) marcarInterfaz(aviso).textContent = texto;
     }
     [$("apk-app-estado"), $("actualizar-apk-estado")].forEach(function (etiqueta) {
-      etiqueta.textContent = "Actualización: " + estado;
+      marcarInterfaz(etiqueta).textContent = "Actualización: " + estado;
       etiqueta.hidden = false;
     });
   }
