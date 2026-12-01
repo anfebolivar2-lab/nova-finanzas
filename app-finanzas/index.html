@@ -879,7 +879,7 @@
           <label class="menu-fila"><span class="menu-icono">🔔</span><span><strong>Leer los avisos del banco</strong><small>NOVA avanzada: cuando tu banco te avise un pago o un ingreso, NOVA te pregunta si lo anota. Nada se guarda sin que lo confirmes.</small></span><input type="checkbox" id="banco-activo" class="interruptor"></label>
           <label class="menu-fila sub"><span class="menu-icono">💬</span><span><strong>Preguntarme con un aviso</strong><small>«¿Lo anoto en NOVA?» apenas llegue el aviso</small></span><input type="checkbox" id="banco-aviso" class="interruptor"></label>
         </div>
-        <button type="button" id="banco-revisar"><span class="menu-icono">🏦</span><span><strong>Mensajes del banco</strong><small id="banco-estado">Cómo compartir un mensaje con NOVA</small></span></button>
+        <button type="button" id="banco-revisar"><span class="menu-icono">🏦</span><span><strong>Mensajes del banco</strong><small id="banco-estado" data-traducir>Cómo compartir un mensaje con NOVA</small></span></button>
       </div>
       <a id="perfil-apk" class="boton-apk" href="descargas/NOVA.apk" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
@@ -1003,10 +1003,10 @@
       <article class="tarjeta formulario conversor">
         <strong>Convertidor</strong>
         <label for="conv-monto">Tengo</label>
-        <div class="conv-fila"><input id="conv-monto" inputmode="decimal" placeholder="0" autocomplete="off"><button type="button" id="conv-de" aria-label="Moneda de origen: USD" class="chip-opcion"></button></div>
+        <div class="conv-fila"><input id="conv-monto" inputmode="decimal" placeholder="0" autocomplete="off"><button type="button" id="conv-de" data-traducir-atributos aria-label="Moneda de origen: USD" class="chip-opcion"></button></div>
         <button type="button" id="conv-cambiar" class="chip-opcion" aria-label="Cambiar de lugar las dos monedas">⇅ Cambiar de lugar</button>
         <label for="conv-resultado">Equivale a</label>
-        <div class="conv-fila"><input id="conv-resultado" inputmode="decimal" placeholder="0" autocomplete="off"><button type="button" id="conv-a" aria-label="Moneda de destino: COP" class="chip-opcion"></button></div>
+        <div class="conv-fila"><input id="conv-resultado" inputmode="decimal" placeholder="0" autocomplete="off"><button type="button" id="conv-a" data-traducir-atributos aria-label="Moneda de destino: COP" class="chip-opcion"></button></div>
         <span id="conv-nota" class="nota"></span>
       </article>
       <div class="seccion-cabecera"><h2>Todas las monedas</h2><button type="button" id="tasas-actualizar" class="enlace">🔄 Actualizar ahora</button></div>
@@ -1128,7 +1128,7 @@
       <input id="reg-viajes" inputmode="numeric" maxlength="4" placeholder="Ej. 6">
     </div>
     <label for="reg-desc">Descripción (opcional)</label>
-    <input id="reg-desc" maxlength="120" placeholder="¿En qué gastaste?" list="lista-desc" autocomplete="off">
+    <input id="reg-desc" data-traducir maxlength="120" placeholder="¿En qué gastaste?" list="lista-desc" autocomplete="off">
     <datalist id="lista-desc"></datalist>
     <div aria-live="polite">
       <button type="button" id="reg-sugerida" class="chip-opcion" hidden><span id="reg-sugerida-texto"></span> <span class="mov-icono chico" id="reg-sugerida-icono" aria-hidden="true"></span> <span id="reg-sugerida-nombre"></span></button>
@@ -1225,7 +1225,7 @@
     <label>Categoría</label>
     <button type="button" id="lim-categoria" class="selector"><span class="mov-icono chico" id="lim-cat-icono"></span><span id="lim-cat-nombre">Todas las categorías</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     <label for="lim-ciclo">Periodo</label>
-    <select id="lim-ciclo"></select>
+    <select id="lim-ciclo" data-traducir></select>
     <span id="lim-rango" class="nota"></span>
     <label class="menu-fila"><span class="menu-icono">🔁</span><span><strong>Recurrente</strong><small>Renovar automáticamente al finalizar</small></span><input type="checkbox" id="lim-recurrente" class="interruptor" checked></label>
     <p class="mensaje" id="lim-mensaje" role="status"></p>
@@ -1408,7 +1408,7 @@
   </div>
   <div id="cal-resumen" class="cal-resumen"></div>
   <div class="cal-grilla" role="grid" aria-label="Días del mes">
-    <span class="cal-sem">L</span><span class="cal-sem">M</span><span class="cal-sem">M</span><span class="cal-sem">J</span><span class="cal-sem">V</span><span class="cal-sem">S</span><span class="cal-sem">D</span>
+    <span class="cal-sem">L</span><span class="cal-sem">M</span><span class="cal-sem" data-idioma-contexto="miércoles">M</span><span class="cal-sem">J</span><span class="cal-sem">V</span><span class="cal-sem">S</span><span class="cal-sem">D</span>
     <div id="cal-dias" class="cal-dias"></div>
     <div id="cal-grafico-acciones"></div>
   </div>
@@ -1429,7 +1429,7 @@
       <input id="espacio-saldo" inputmode="decimal" placeholder="0" autocomplete="off">
     </div>
     <p class="nota">Puedes poner su presupuesto, límites y programadas cuando estés dentro del espacio.</p>
-    <button type="submit" class="primario" id="espacio-guardar">Crear espacio</button>
+    <button type="submit" class="primario" id="espacio-guardar" data-traducir>Crear espacio</button>
     <button type="button" class="peligro" id="espacio-borrar" hidden>Borrar este espacio</button>
     <p class="mensaje" id="espacio-mensaje" role="status"></p>
   </form>
@@ -2009,7 +2009,7 @@
       <button type="button" data-d="0">Actual</button><button type="button" data-d="-1">Anterior</button><button type="button" data-d="-2">Hace 2</button><button type="button" data-d="-3">Hace 3</button>
     </div>
     <p id="informe-nombre" class="informe-nombre"></p>
-    <button type="button" id="informe-descargar" class="primario">Descargar</button>
+    <button type="button" id="informe-descargar" data-traducir class="primario">Descargar</button>
     <button type="button" class="mini" data-estado-financiero>Estado financiero del mes</button>
     <button type="button" class="enlace" data-cerrar>Cancelar</button>
   </div>
@@ -2225,8 +2225,11 @@
 <script src="actualizacion.js"></script>
 <script src="idioma.js"></script>
 <script src="idioma-en.js"></script>
+<script src="idioma-en-2.js"></script>
 <script src="idioma-pt.js"></script>
+<script src="idioma-pt-2.js"></script>
 <script src="idioma-fr.js"></script>
+<script src="idioma-fr-2.js"></script>
 <script src="bienvenida.js"></script>
 <script src="app.js"></script>
 </body>
