@@ -5981,14 +5981,27 @@
     }
     return A.desplazar(ciclo, new Date(), desfase);
   }
-  function nombreDeInforme(ciclo, rango) { return ciclo === "diario" ? fechaLarga.format(rango.desde) : A.nombrePeriodo(ciclo, rango); }
+  function nombreDeInforme(ciclo, rango, nombreArchivo) {
+    if (nombreArchivo || !Idioma || Idioma.actual() === "es") {
+      return ciclo === "diario" ? fechaLarga.format(rango.desde) : A.nombrePeriodo(ciclo, rango);
+    }
+    var locale = Idioma.locale();
+    if (ciclo === "diario") return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(rango.desde);
+    if (ciclo === "mensual") return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(rango.desde);
+    if (ciclo === "semanal" || ciclo === "quincenal") {
+      var formato = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+      var ultimo = new Date(rango.hasta.getTime() - 1);
+      return formato.formatRange ? formato.formatRange(rango.desde, ultimo) : formato.format(rango.desde) + " – " + formato.format(ultimo);
+    }
+    return A.nombrePeriodo(ciclo, rango, traducirInterfaz);
+  }
   function serieDiaria(rango) {
     var out = [];
     for (var i = 6; i >= 0; i--) {
       var d = new Date(rango.desde); d.setDate(d.getDate() - i);
       var h = new Date(d); h.setDate(h.getDate() + 1);
       var t = A.totales(A.enRango(datos.movimientos, { desde: d, hasta: h }));
-      out.push({ etiqueta: fechaCorta.format(d), ingresos: t.ingresos, gastos: t.gastos });
+      out.push({ etiqueta: Idioma && Idioma.actual() !== "es" ? new Intl.DateTimeFormat(Idioma.locale(), { day: "numeric", month: "short" }).format(d) : fechaCorta.format(d), ingresos: t.ingresos, gastos: t.gastos });
     }
     return out;
   }
@@ -6000,42 +6013,52 @@
     var dias = Math.max(1, Math.round((finEfectivo - rango.desde.getTime()) / 86400000));
     var gastos = movs.filter(function (m) { return m.tipo === "gasto"; });
     var mayor = gastos.reduce(function (mx, m) { return !mx || num(m.monto) > num(mx.monto) ? m : mx; }, null);
-    var semana = DIAS_CORTOS.map(function (d) { return { dia: d, total: 0 }; });
+    var semana = DIAS_CORTOS.map(function (d, i) {
+      if (Idioma && Idioma.actual() !== "es") d = new Intl.DateTimeFormat(Idioma.locale(), { weekday: "short" }).format(new Date(2026, 0, 5 + i));
+      return { dia: d, total: 0 };
+    });
     gastos.forEach(function (m) { semana[(new Date(m.fecha).getDay() + 6) % 7].total += num(m.monto); });
+    var categoriaInforme = Idioma && Idioma.actual() !== "es" ? nombreCategoriaVisible : nombreCategoria;
     var forma = function (m) {
-      return { fecha: new Date(m.fecha), tipo: m.tipo, descripcion: m.descripcion || "", categoria: nombreCategoria(m.categoria_id), monto: Math.abs(num(m.monto)),
+      return { fecha: new Date(m.fecha), tipo: m.tipo, descripcion: m.descripcion || "", categoria: categoriaInforme(m.categoria_id), monto: Math.abs(num(m.monto)),
         cuenta: cuentaNombre(m.cuenta_id), estado: m.estado || "pagado", etiquetas: m.etiquetas || [], nota: m.nota || "" };
     };
     var presupuestos = datos.limites.map(function (l) {
       var e = estadoLimite(l);
-      return { nombre: l.categoria_id != null ? nombreCategoria(l.categoria_id) : "Todas las categorías", ciclo: Periodos.CICLOS[l.ciclo] || l.ciclo, limite: num(l.monto), gastado: e.gastado };
+      return { nombre: l.categoria_id != null ? categoriaInforme(l.categoria_id) : traducirInterfaz("Todas las categorías"), ciclo: traducirInterfaz(Periodos.CICLOS[l.ciclo] || l.ciclo), limite: num(l.monto), gastado: e.gastado };
     });
     if (datos.perfil.presupuesto_monto) {
-      presupuestos.unshift({ nombre: "Presupuesto general", ciclo: Periodos.CICLOS[cicloP], limite: num(datos.perfil.presupuesto_monto), gastado: gastadoEn(Periodos.periodo(cicloP)) });
+      presupuestos.unshift({ nombre: traducirInterfaz("Presupuesto general"), ciclo: traducirInterfaz(Periodos.CICLOS[cicloP]), limite: num(datos.perfil.presupuesto_monto), gastado: gastadoEn(Periodos.periodo(cicloP)) });
     }
     var inf = {
-      persona: { nombre: nombreDePersona(), email: fuente.email }, generado: new Date(), periodoNombre: nombreDeInforme(ciclo, rango),
-      ciclo: ciclo, cicloNombre: ciclo === "diario" ? "Diario" : Periodos.CICLOS[ciclo], cicloPresupuesto: Periodos.CICLOS[cicloP], desde: rango.desde, hasta: new Date(rango.hasta.getTime() - 1),
-      serieTitulo: ciclo === "diario" ? "últimos 7 días" : "últimos 6 periodos",
+      persona: { nombre: nombreDePersona(), email: fuente.email }, generado: new Date(), periodoNombre: nombreDeInforme(ciclo, rango), periodoNombreArchivo: nombreDeInforme(ciclo, rango, true),
+      ciclo: ciclo, cicloNombre: traducirInterfaz(ciclo === "diario" ? "Diario" : Periodos.CICLOS[ciclo]), cicloPresupuesto: traducirInterfaz(Periodos.CICLOS[cicloP]), desde: rango.desde, hasta: new Date(rango.hasta.getTime() - 1),
+      serieTitulo: traducirInterfaz(ciclo === "diario" ? "últimos 7 días" : "últimos 6 periodos"),
       kpis: {
         ingresos: t.ingresos, gastos: t.gastos, balance: t.neto, saldoTotal: saldoTotal(), promedioDiario: t.gastos / dias, movimientos: movs.length,
-        ahorroPct: t.ingresos > 0 ? (t.neto / t.ingresos) * 100 : null, mayorGasto: mayor ? { descripcion: mayor.descripcion || nombreCategoria(mayor.categoria_id), monto: num(mayor.monto) } : null
+        ahorroPct: t.ingresos > 0 ? (t.neto / t.ingresos) * 100 : null, mayorGasto: mayor ? { descripcion: mayor.descripcion || categoriaInforme(mayor.categoria_id), monto: num(mayor.monto) } : null
       },
       categorias: A.porCategoria(movs).map(function (f) {
-        return { nombre: nombreCategoria(f.id), total: f.total, pct: t.gastos > 0 ? (f.total / t.gastos) * 100 : 0,
+        return { nombre: categoriaInforme(f.id), total: f.total, pct: t.gastos > 0 ? (f.total / t.gastos) * 100 : 0,
           cantidad: gastos.filter(function (m) { return (m.categoria_id == null ? null : m.categoria_id) === f.id; }).length };
       }),
       serie: ciclo === "diario" ? serieDiaria(rango) : A.serie(datos.movimientos, ciclo, rango.desde, 6), semana: semana,
-      cuentas: datos.cuentas.map(function (c) { return { nombre: c.nombre, tipo: c.tipo ? String(c.tipo).charAt(0).toUpperCase() + String(c.tipo).slice(1) : "Cuenta", saldo: saldoCuenta(c) }; }),
+      cuentas: datos.cuentas.map(function (c) { return { nombre: c.nombre, tipo: traducirInterfaz(c.tipo ? String(c.tipo).charAt(0).toUpperCase() + String(c.tipo).slice(1) : "Cuenta"), saldo: saldoCuenta(c) }; }),
       presupuestos: presupuestos, movimientos: movs.map(forma), todos: datos.movimientos.map(forma), conductor: null
     };
+    if (Idioma && Idioma.actual() !== "es" && ciclo !== "diario") inf.serie.forEach(function (punto) {
+      if (ciclo === "mensual" || ciclo === "semanal" || ciclo === "quincenal") {
+        punto.etiqueta = new Intl.DateTimeFormat(Idioma.locale(), ciclo === "mensual" ?
+          { month: "short" } : { day: "numeric", month: "short" }).format(punto.desde);
+      } else punto.etiqueta = traducirInterfaz(punto.etiqueta);
+    });
     var antR = ciclo === "diario" ? rangoDeInforme("diario", desfase - 1) : A.desplazar(ciclo, rango.desde, -1), tAnt = A.totales(A.enRango(datos.movimientos, antR));
     var cambio = function (a, b) { return b > 0 ? ((a - b) / b) * 100 : null; };
     inf.anterior = { nombre: nombreDeInforme(ciclo, antR), ingresos: tAnt.ingresos, gastos: tAnt.gastos, balance: tAnt.neto, cambioIngresos: cambio(t.ingresos, tAnt.ingresos), cambioGastos: cambio(t.gastos, tAnt.gastos) };
-    inf.ingresosCat = A.porCategoria(movs, "ingreso").map(function (f) { return { nombre: nombreCategoria(f.id), total: f.total, pct: t.ingresos > 0 ? (f.total / t.ingresos) * 100 : 0 }; });
+    inf.ingresosCat = A.porCategoria(movs, "ingreso").map(function (f) { return { nombre: categoriaInforme(f.id), total: f.total, pct: t.ingresos > 0 ? (f.total / t.ingresos) * 100 : 0 }; });
     inf.topGastos = gastos.slice().sort(function (a, b) { return num(b.monto) - num(a.monto); }).slice(0, 5).map(forma);
     inf.metas = datos.metas.map(function (m) { return { nombre: m.nombre, objetivo: num(m.objetivo), ahorrado: num(m.ahorrado) }; });
-    inf.documentos = datos.documentos.map(function (d) { var e = A.estadoDocumento(d); return { nombre: d.nombre, vence: d.vence, estado: e.estado, texto: e.texto, costo: d.costo ? num(d.costo) : null }; });
+    inf.documentos = datos.documentos.map(function (d) { var e = A.estadoDocumento(d); return { nombre: d.nombre, vence: d.vence, estado: e.estado, texto: traducirInterfaz(e.texto), costo: d.costo ? num(d.costo) : null }; });
     var primero = datos.movimientos.reduce(function (mn, m) { var f = new Date(m.fecha); return !mn || f < mn ? f : mn; }, null);
     inf.perfil = { presupuesto: num(datos.perfil.presupuesto_monto), cuentas: datos.cuentas.length, categorias: datos.categorias.length, movimientosTotal: datos.movimientos.length, primerRegistro: primero,
       clienteDesde: fuente.creado ? new Date(fuente.creado) : null, modoConductor: conductor(), vehiculo: datos.perfil.vehiculo || "", metaDiaria: num(datos.perfil.meta_diaria) };
@@ -6047,7 +6070,7 @@
     if (conductor()) {
       var r = A.resumenTrabajo(datos.movimientos, datos.categorias, rango);
       inf.conductor = { vehiculo: datos.perfil.vehiculo || "", ingresos: r.ingresos, gastos: r.gastos, neto: r.neto, operacion: r.operacion, fijos: r.fijos, netoOperativo: r.netoOperativo, viajes: r.viajes, porViaje: r.porViaje,
-        plataformas: r.porPlataforma.map(function (p) { return { nombre: nombreCategoria(p.id), total: p.total, viajes: p.viajes }; }) };
+        plataformas: r.porPlataforma.map(function (p) { return { nombre: categoriaInforme(p.id), total: p.total, viajes: p.viajes }; }) };
     }
     return inf;
   }
@@ -9099,7 +9122,7 @@
   }
 
   function pintarContadorSugerencia() {
-    $("sugerencia-contador").textContent = Array.from($("sugerencia-texto").value).length + " de 2000 caracteres";
+    marcarInterfaz($("sugerencia-contador")).textContent = Array.from($("sugerencia-texto").value).length + " de 2000 caracteres";
   }
 
   function cargarRespuestasSugerencias(origen) {
@@ -9112,7 +9135,7 @@
       cont.replaceChildren();
       Nube.sugerenciasRespondidas(r.data).forEach(function (s) {
         var cuadro = el("article", "tarjeta dueno-detalle");
-        cuadro.append(el("h3", "titulo-tarjeta", "Respuesta del equipo de NOVA"),
+        cuadro.append(el("h3", "titulo-tarjeta", "Respuesta del equipo de NOVA", true),
           el("p", "nota", s.mensaje), el("p", null, s.respuesta));
         if (s.respondida_en) cuadro.append(el("small", "nota", fechaDueno(s.respondida_en)));
         cont.append(cuadro);
@@ -9180,7 +9203,7 @@
 
   $("btn-salir-otros").addEventListener("click", function () {
     var boton = $("btn-salir-otros");
-    if (boton.disabled || !puedeAbrirNube() || !confirm("¿Cerrar sesión en los demás dispositivos? Tu sesión seguirá abierta aquí.")) return;
+    if (boton.disabled || !puedeAbrirNube() || !confirm(traducirInterfaz("¿Cerrar sesión en los demás dispositivos? Tu sesión seguirá abierta aquí."))) return;
     boton.disabled = true;
     conSesionNube(fuente, function () { return cliente.auth.signOut({ scope: "others" }); }).then(function (r) {
       if (!r) return toast("Inicia sesión para continuar");
@@ -9194,7 +9217,7 @@
   function copiarEnlace(url) {
     Promise.resolve().then(function () { return navigator.clipboard.writeText(url); }).then(function () {
       toast("Enlace copiado");
-    }).catch(function () { window.prompt("Copia el enlace", url); });
+    }).catch(function () { window.prompt(traducirInterfaz("Copia el enlace"), url); });
   }
 
   async function pintarInvitacion() {
@@ -9212,7 +9235,7 @@
   $("invitar-compartir").addEventListener("click", function () {
     var url = $("invitar-enlace").value;
     if (!fuente || fuente.demo || !url) return;
-    var texto = "Te invito a probar NOVA.";
+    var texto = traducirInterfaz("Te invito a probar NOVA.");
     if (navigator.share) navigator.share({ text: texto, url: url }).catch(function () { /* cancelado */ });
     else window.open("https://wa.me/?text=" + encodeURIComponent(texto + " " + url), "_blank", "noopener");
   });
@@ -9280,7 +9303,7 @@
     if (cont.contains(barraElegidaDueno)) cerrarEtiquetaDueno();
     cont.replaceChildren();
     if (!dias.length) {
-      cont.append(el("p", "nota", "Todavía no hay datos."));
+      cont.append(el("p", "nota", "Todavía no hay datos.", true));
       return;
     }
     var max = Math.max.apply(null, dias.map(function (d) { return Dueno.cantidad(d[campo]); }));
@@ -9327,8 +9350,8 @@
     } else {
       var total = opciones && opciones.resumen ? null : dias.reduce(function (s, d) { return s + Dueno.cantidad(d[campo]); }, 0);
       ejes.append(el("span", null, fechaCorta.format(new Date(dias[0].dia + "T12:00:00"))));
-      if (total !== null) ejes.append(el("span", null, "Total: " + numDueno.format(total) + " · máximo " + max + " en un día"));
-      ejes.append(el("span", null, "Hoy"));
+      if (total !== null) ejes.append(el("span", null, "Total: " + numDueno.format(total) + " · máximo " + max + " en un día", true));
+      ejes.append(el("span", null, "Hoy", true));
     }
     cont.append(fila, ejes);
     if (etiqueta) cont.append(etiqueta);
@@ -9362,7 +9385,7 @@
     botonAyudaDueno = null;
   }
   function agregarAyudaDueno(tarjeta, clave, nombre, id) {
-    var boton = el("button", "dueno-ayuda-btn", "ℹ️");
+    var boton = el("button", "dueno-ayuda-btn", "ℹ️", true);
     var texto = el("small", "dueno-ayuda-texto", Dueno.ayudaNumeros[clave]);
     boton.type = "button";
     boton.setAttribute("aria-label", "Ayuda sobre " + nombre);
@@ -9387,7 +9410,7 @@
   function pintarMetaDueno() {
     var avance = Dueno.porcentaje(registrosMetaDueno, metaDueno);
     $("dueno-meta-barra").value = avance;
-    $("dueno-meta-progreso").textContent = pl(registrosMetaDueno, "registro", "registros") + " en los últimos 30 días" +
+    marcarInterfaz($("dueno-meta-progreso")).textContent = pl(registrosMetaDueno, "registro", "registros") + " en los últimos 30 días" +
       (metaDueno ? " · meta de " + numDueno.format(metaDueno) + " · " + avance + "%" : "");
   }
   $("form-dueno-meta").addEventListener("submit", function (e) {
@@ -9403,7 +9426,7 @@
   function pintarVersionesDueno(versiones) {
     var cont = $("dueno-versiones"), filas = Dueno.barrasVersiones(versiones);
     cont.replaceChildren();
-    if (!filas.length) cont.append(el("p", "nota", "Todavía no hay datos de versiones."));
+    if (!filas.length) cont.append(el("p", "nota", "Todavía no hay datos de versiones.", true));
     filas.forEach(function (fila) {
       var etiqueta = fila.version + " · " + pl(fila.total, "persona", "personas");
       var barra = el("progress");
@@ -9491,22 +9514,22 @@
       var punto = el("span", "dueno-punto" + (servicio.ok ? " ok" : ""));
       punto.setAttribute("aria-hidden", "true");
       linea.append(punto, servicio.nombre + " · " + (servicio.ok ? "Operativo" : "Con fallos"));
-      li.append(linea, el("small", "nota", (servicio.estado ? "HTTP " + servicio.estado + " · " : "") + servicio.ms + " ms"));
+      li.append(linea, el("small", "nota", (servicio.estado ? "HTTP " + servicio.estado + " · " : "") + servicio.ms + " ms", true));
     });
 
     var corrida = estado.corridaApk, apk = $("dueno-corrida");
-    apk.replaceChildren(el("strong", null, "Última corrida de la APK"));
+    apk.replaceChildren(el("strong", null, "Última corrida de la APK", true));
     if (corrida) {
       var fallo = corrida.resultado === "failure";
       apk.append(el("p", fallo ? "mensaje error" : "nota",
         [fallo ? "Falló la compilación de la APK" : "", corrida.resultado || corrida.estado, fechaDueno(corrida.creado)].filter(Boolean).join(" · ")));
       if (corrida.mensaje) apk.append(el("small", "nota", corrida.mensaje));
       agregarEnlaceDueno(apk, corrida.enlace, "Ver corrida");
-    } else apk.append(el("p", "nota", "Corrida no disponible."));
+    } else apk.append(el("p", "nota", "Corrida no disponible.", true));
 
     var lanzamiento = estado.lanzamiento, cont = $("dueno-lanzamiento");
-    cont.replaceChildren(el("strong", null, "Último lanzamiento"),
-      el("p", "nota", lanzamiento ? fechaDueno(lanzamiento.actualizado || lanzamiento.publicado) : "Lanzamiento no disponible."));
+    cont.replaceChildren(el("strong", null, "Último lanzamiento", true),
+      el("p", "nota", lanzamiento ? fechaDueno(lanzamiento.actualizado || lanzamiento.publicado) : "Lanzamiento no disponible.", true));
     if (lanzamiento) agregarEnlaceDueno(cont, lanzamiento.enlace, "Ver lanzamiento");
 
     $("dueno-config").hidden = !estado.config;
@@ -9523,7 +9546,7 @@
 
   function pintarListasDueno(d, errores) {
     listaDueno("dueno-errores-recientes", Dueno.recientes(errores.recientes), "Todavía no hay errores registrados.", function (li, error) {
-      li.append(el("p", null, Dueno.recortarTexto(error.mensaje, 180) || "Error sin detalle"),
+      li.append(el("p", null, Dueno.recortarTexto(error.mensaje, 180) || "Error sin detalle", true),
         el("small", "nota", [error.version, error.plataforma, fechaDueno(error.creado_en)].filter(Boolean).join(" · ")));
     });
     listaDueno("dueno-avisos", Dueno.recientes(d.avisos), "Todavía no hay avisos.", function (li, aviso) {
@@ -9531,10 +9554,10 @@
       var fin = aviso.hasta ? " · Hasta " + fechaDueno(aviso.hasta) : "";
       li.append(el("strong", null, aviso.titulo), el("p", null, aviso.mensaje),
         el("small", "nota", [aviso.audiencia, aviso.activo ? "Activo" : "Apagado"].filter(Boolean).join(" · ") + inicio + fin),
-        el("small", "nota", aviso.vistos != null ? "Lo vieron " + aviso.vistos : "Conteo de vistas no disponible."));
+        el("small", "nota", aviso.vistos != null ? "Lo vieron " + aviso.vistos : "Conteo de vistas no disponible.", true));
       if (permisosDueno.actuar && aviso.activo && aviso.id != null) {
         var boton = botonHabito("Apagar", function () {
-          if (confirm("¿Apagar este aviso?")) actuarDueno(boton, { accion: "aviso_apagar", id: aviso.id }, "dueno-aviso-mensaje", "Aviso apagado");
+          if (confirm(traducirInterfaz("¿Apagar este aviso?"))) actuarDueno(boton, { accion: "aviso_apagar", id: aviso.id }, "dueno-aviso-mensaje", "Aviso apagado");
         });
         boton.setAttribute("data-dueno-accion", "");
         li.append(boton);
@@ -9542,7 +9565,7 @@
     });
     listaDueno("dueno-encuestas", Dueno.recientes(d.encuestas, 10), "No hay encuestas disponibles.", function (li, encuesta) {
       li.append(el("strong", null, encuesta.pregunta),
-        el("small", "nota", (encuesta.activa ? "Activa" : "Cerrada") + " · " + fechaDueno(encuesta.creado_en)),
+        el("small", "nota", (encuesta.activa ? "Activa" : "Cerrada") + " · " + fechaDueno(encuesta.creado_en), true),
         el("p", null, pl(encuesta.total, "respuesta", "respuestas")));
       var porcentajes = Dueno.porcentajesEncuesta(encuesta.conteos, encuesta.total);
       var resultados = el("div", "encuesta-resultados");
@@ -9556,14 +9579,14 @@
       });
       li.append(resultados);
       if (encuesta.comentarios.length) {
-        li.append(el("strong", null, "Comentarios"));
+        li.append(el("strong", null, "Comentarios", true));
         encuesta.comentarios.forEach(function (comentario) {
           li.append(el("p", null, comentario.comentario), el("small", "nota", fechaDueno(comentario.creado_en)));
         });
       }
       if (permisosDueno.actuar && encuesta.activa) {
         var cerrar = botonHabito("Cerrar encuesta", function () {
-          if (confirm("¿Cerrar esta encuesta?")) actuarDueno(cerrar, { accion: "encuesta_cerrar", id: encuesta.id },
+          if (confirm(traducirInterfaz("¿Cerrar esta encuesta?"))) actuarDueno(cerrar, { accion: "encuesta_cerrar", id: encuesta.id },
             "dueno-encuesta-mensaje", "Encuesta cerrada");
         });
         cerrar.setAttribute("data-dueno-accion", "");
@@ -9573,10 +9596,10 @@
     var sugerencias = Dueno.recientes(d.sugerencias);
     $("dueno-pendientes").textContent = pl(Dueno.sugerenciasPendientes(sugerencias), "pendiente", "pendientes");
     listaDueno("dueno-sugerencias", sugerencias, "Todavía no hay sugerencias.", function (li, s) {
-      li.append(el("strong", null, s.correo || "Sin correo"), el("p", null, s.mensaje),
+      li.append(el("strong", null, s.correo || "Sin correo", true), el("p", null, s.mensaje),
         el("small", "nota", [s.version, fechaDueno(s.creado_en), s.atendida ? "Atendida" : "Pendiente"].filter(Boolean).join(" · ")));
       if (s.respuesta) {
-        li.append(el("strong", null, "Respuesta"), el("p", null, s.respuesta));
+        li.append(el("strong", null, "Respuesta", true), el("p", null, s.respuesta));
         if (s.respondida_en) li.append(el("small", "nota", fechaDueno(s.respondida_en)));
       } else if (permisosDueno.actuar && s.id != null) {
         var form = el("form", "formulario dueno-responder");
@@ -9586,9 +9609,9 @@
         respuesta.rows = 3;
         respuesta.maxLength = 1000;
         respuesta.required = true;
-        var etiqueta = el("label", null, "Escribe una respuesta");
+        var etiqueta = el("label", null, "Escribe una respuesta", true);
         etiqueta.htmlFor = respuesta.id;
-        var enviar = el("button", "mini", "Responder");
+        var enviar = el("button", "mini", "Responder", true);
         enviar.type = "submit";
         form.append(etiqueta, respuesta, enviar);
         form.addEventListener("submit", function (e) {
@@ -9609,7 +9632,7 @@
       }
     });
     listaDueno("dueno-accesos", Dueno.recientes(d.accesos, 10), "Todavía no hay accesos registrados.", function (li, acceso) {
-      li.append(el("strong", null, acceso.correo || "Sin correo"), el("small", "nota", fechaDueno(acceso.creado_en)));
+      li.append(el("strong", null, acceso.correo || "Sin correo", true), el("small", "nota", fechaDueno(acceso.creado_en)));
     });
   }
 
@@ -9627,7 +9650,7 @@
     lista.replaceChildren();
     Dueno.listarPlantillas(plantillasDueno).forEach(function (plantilla, indice) {
       var fila = el("li", "banco-item");
-      var usar = el("button", "mini", "Usar");
+      var usar = el("button", "mini", "Usar", true);
       usar.type = "button";
       usar.setAttribute("aria-label", "Usar plantilla " + plantilla.titulo);
       usar.addEventListener("click", function () {
@@ -9637,11 +9660,11 @@
       });
       fila.append(el("strong", null, plantilla.titulo), el("p", "banco-texto", plantilla.mensaje), usar);
       if (!plantilla.fabrica) {
-        var borrar = el("button", "mini", "Borrar");
+        var borrar = el("button", "mini", "Borrar", true);
         borrar.type = "button";
         borrar.setAttribute("aria-label", "Borrar plantilla " + plantilla.titulo);
         borrar.addEventListener("click", function () {
-          if (!confirm("¿Borrar la plantilla «" + plantilla.titulo + "»?")) return;
+          if (!confirm(traducirInterfaz("¿Borrar la plantilla «" + plantilla.titulo + "»?"))) return;
           guardarPlantillasDueno(Dueno.borrarPlantilla(plantillasDueno, indice));
           $("dueno-plantilla-guardar").focus();
         });
@@ -9672,7 +9695,7 @@
   var opcionesEncuestaDueno = $("dueno-encuesta-opciones");
   function anadirOpcionEncuestaDueno() {
     var numero = opcionesEncuestaDueno.querySelectorAll("input").length + 1;
-    var campo = el("input"), etiqueta = el("label", null, "Opción " + numero);
+    var campo = el("input"), etiqueta = el("label", null, "Opción " + numero, true);
     campo.type = "text";
     campo.id = "dueno-encuesta-opcion-" + numero;
     campo.maxLength = 60;
@@ -9741,7 +9764,7 @@
   function barrasHorarioDueno(id, valores, etiquetas, filtrado) {
     var cont = $(id);
     if (filtrado || !Array.isArray(valores) || valores.length !== etiquetas.length) {
-      cont.replaceChildren(el("p", "nota", filtrado ? "No hay un desglose sin las cuentas de prueba." : "Todavía no hay datos."));
+      cont.replaceChildren(el("p", "nota", filtrado ? "No hay un desglose sin las cuentas de prueba." : "Todavía no hay datos.", true));
       return;
     }
     var pico = Analitica.picoDe(valores);
@@ -9777,32 +9800,32 @@
       th.scope = "row";
       tr.append(th);
       [fila.actual, fila.anterior].forEach(function (valor) {
-        tr.append(el("td", null, valor == null ? "sin dato" : numDueno.format(valor)));
+        tr.append(el("td", null, valor == null ? "sin dato" : numDueno.format(valor), true));
       });
       tr.append(el("td", null, fila.cambio == null ? "—" :
         (fila.cambio > 0 ? "+" : "") + textoPorcentajeDueno(fila.cambio)));
       cuerpo.append(tr);
     });
-    contenido.append(el(nivelTitulo, null, "Este mes contra el mes pasado"), tabla,
-      el("p", "nota", "Este mes lleva lo registrado hasta la fecha. El cambio se muestra cuando el mes anterior tiene un valor mayor que cero."),
-      el("p", "nota", "La actividad usa los días con movimientos y el último uso (hora de Colombia). Los demás indicadores de la tabla usan fechas UTC. Los chats se cuentan por su última actualización."));
+    contenido.append(el(nivelTitulo, null, "Este mes contra el mes pasado", true), tabla,
+      el("p", "nota", "Este mes lleva lo registrado hasta la fecha. El cambio se muestra cuando el mes anterior tiene un valor mayor que cero.", true),
+      el("p", "nota", "La actividad usa los días con movimientos y el último uso (hora de Colombia). Los demás indicadores de la tabla usan fechas UTC. Los chats se cuentan por su última actualización.", true));
 
-    contenido.append(el(nivelTitulo, null, "Proyección de usuarios a 3 y 6 meses"));
+    contenido.append(el(nivelTitulo, null, "Proyección de usuarios a 3 y 6 meses", true));
     if (negocio.proyeccion) {
       var proyeccion = el("ul", "dueno-hitos");
       negocio.proyeccion.forEach(function (fila) {
-        proyeccion.append(el("li", null, "A " + fila.meses + " meses · " + pl(fila.usuarios, "usuario", "usuarios")));
+        proyeccion.append(el("li", null, "A " + fila.meses + " meses · " + pl(fila.usuarios, "usuario", "usuarios"), true));
       });
-      contenido.append(proyeccion, el("p", "nota", "Estimación lineal al ritmo de registros de los últimos 30 días, sin cuentas de prueba."));
-    } else contenido.append(el("p", "nota", "Faltan datos de usuarios o de registros de los últimos 30 días para estimar."));
+      contenido.append(proyeccion, el("p", "nota", "Estimación lineal al ritmo de registros de los últimos 30 días, sin cuentas de prueba.", true));
+    } else contenido.append(el("p", "nota", "Faltan datos de usuarios o de registros de los últimos 30 días para estimar.", true));
 
-    contenido.append(el(nivelTitulo, null, "Hitos"));
+    contenido.append(el(nivelTitulo, null, "Hitos", true));
     var hitos = negocio.hitos;
-    if (!hitos) contenido.append(el("p", "nota", "Sin dato de personas registradas."));
+    if (!hitos) contenido.append(el("p", "nota", "Sin dato de personas registradas.", true));
     else {
       var lista = el("ul", "dueno-hitos");
       hitos.hitos.forEach(function (hito) {
-        lista.append(el("li", null, pl(hito.meta, "usuario", "usuarios") + " · " + (hito.logrado ? "Logrado" : "Pendiente")));
+        lista.append(el("li", null, pl(hito.meta, "usuario", "usuarios") + " · " + (hito.logrado ? "Logrado" : "Pendiente"), true));
       });
       var texto = hitos.siguiente ? "Faltan " + pl(hitos.faltan, "usuario", "usuarios") +
         " para llegar a " + numDueno.format(hitos.siguiente) + "." : "Todos los hitos logrados.";
@@ -9847,7 +9870,7 @@
   $("dueno-informe-abrir").addEventListener("click", function () {
     if (!soyDueno() || !negocioDueno) return;
     $("informe-dueno-datos").replaceChildren(contenidoNegocioDueno(negocioDueno, "h2"),
-      el("h2", null, "Costos de operación"), el("p", null, textoCostosDueno(costosActualesDueno())));
+      el("h2", null, "Costos de operación", true), el("p", null, textoCostosDueno(costosActualesDueno())));
     abrirCapa("pantalla-informe-dueno");
     $("pantalla-informe-dueno").scrollTop = 0;
   });
@@ -9858,7 +9881,7 @@
   function pintarAtribucionDueno(d) {
     var datos = Analitica.prepararAtribucion(d);
     barrasHorizontalesDueno("dueno-origenes", datos.origenes);
-    if (!datos.origenes.length) $("dueno-origenes").append(el("p", "nota", "Todavía no hay datos de origen."));
+    if (!datos.origenes.length) $("dueno-origenes").append(el("p", "nota", "Todavía no hay datos de origen.", true));
     $("dueno-referidos-total").textContent = pl(datos.total, "persona invitada por amigos", "personas invitadas por amigos");
     var top = $("dueno-referidos-top");
     top.replaceChildren();
@@ -9876,7 +9899,7 @@
       campo.value = fila.url;
       campo.id = "dueno-enlace-" + fila.clave;
       etiqueta.htmlFor = campo.id;
-      var boton = el("button", "mini", "Copiar");
+      var boton = el("button", "mini", "Copiar", true);
       boton.type = "button";
       boton.setAttribute("aria-label", "Copiar enlace de " + fila.nombre);
       boton.addEventListener("click", function () { copiarEnlace(fila.url); });
@@ -9929,8 +9952,8 @@
       var lista = el("ul", "lista-banco dueno-correos-segmento");
       detalle.append(el("summary", null, fila[0] + " · " + numDueno.format(fila[1].length)), lista);
       datos.correos.forEach(function (correo) { lista.append(el("li", null, correo)); });
-      if (!datos.correos.length) lista.append(el("li", "nota", "Nadie en este segmento."));
-      if (datos.restantes) lista.append(el("li", "nota", "y " + numDueno.format(datos.restantes) + " más"));
+      if (!datos.correos.length) lista.append(el("li", "nota", "Nadie en este segmento.", true));
+      if (datos.restantes) lista.append(el("li", "nota", "y " + numDueno.format(datos.restantes) + " más", true));
       li.append(detalle);
     });
 
@@ -9965,7 +9988,7 @@
 
     var versiones = filtrado ? Analitica.versionesDe(personas) : d.versiones || Analitica.versionesDe(personas);
     var ultima = Analitica.porcentajeUltimaVersion(versiones);
-    $("dueno-ultima-version").textContent = ultima ? "Versión " + ultima.version + " · " +
+    marcarInterfaz($("dueno-ultima-version")).textContent = ultima ? "Versión " + ultima.version + " · " +
       textoPorcentajeDueno(ultima.porcentaje) + " de las personas con versión registrada" : "Todavía no hay datos de versiones.";
     pintarVersionesDueno(versiones);
     var apk = Analitica.repartoApk(d.apk && d.apk.porArchivo);
@@ -9973,7 +9996,7 @@
       { nombre: "APK normal", total: apk.normal, porcentaje: apk.porcentajeNormal },
       { nombre: "APK avanzada", total: apk.avanzada, porcentaje: apk.porcentajeAvanzada }
     ] : [], "");
-    if (!apk) $("dueno-reparto-apk").append(el("p", "nota", "Todavía no hay descargas por archivo."));
+    if (!apk) $("dueno-reparto-apk").append(el("p", "nota", "Todavía no hay descargas por archivo.", true));
     listaDueno("dueno-descargas-por-dia", Dueno.descargasRecientes(d.descargasPorDia, d.generado || ahora),
       "Todavía no hay historial.", function (li, fila) {
         var fecha = el("time", null, fechaCorta.format(new Date(fila.dia + "T12:00:00")));
@@ -10041,7 +10064,7 @@
       var boton = botonHabito("Quitar", function () { confirmarCuentaDueno(admin, "admin_quitar"); });
       boton.setAttribute("aria-label", "Quitar a " + admin.correo);
       li.append(el("strong", "dueno-correo", admin.correo),
-        el("small", "nota", admin.rol === "actuar" ? "Ver y actuar" : "Solo ver"), boton);
+        el("small", "nota", admin.rol === "actuar" ? "Ver y actuar" : "Solo ver", true), boton);
     });
   }
 
@@ -10110,7 +10133,7 @@
 
   function abrirFichaDueno(persona) {
     var ficha = Analitica.fichaUsuario(persona, Date.now());
-    $("dueno-ficha-correo").textContent = ficha.correo || "Sin correo";
+    marcarInterfaz($("dueno-ficha-correo")).textContent = ficha.correo || "Sin correo";
     var datos = $("dueno-ficha-datos");
     datos.replaceChildren();
     [
@@ -10120,10 +10143,10 @@
       ["Metas", ficha.metas], ["Espacios", ficha.espacios], ["Días que anotó en los últimos 30", ficha.diasActivos30],
       ["Racha actual de días anotando", ficha.racha]
     ].forEach(function (fila) {
-      datos.append(el("dt", null, fila[0]), el("dd", null, fila[1] == null || fila[1] === "" ? "Sin dato" : String(fila[1])));
+      datos.append(el("dt", null, fila[0]), el("dd", null, fila[1] == null || fila[1] === "" ? "Sin dato" : String(fila[1]), true));
     });
-    if (ficha.origen) datos.append(el("dt", null, "Llegó desde"), el("dd", null, ficha.origen));
-    if (ficha.referidoPor) datos.append(el("dt", null, "Invitada por"), el("dd", null, ficha.referidoPor));
+    if (ficha.origen) datos.append(el("dt", null, "Llegó desde", true), el("dd", null, ficha.origen));
+    if (ficha.referidoPor) datos.append(el("dt", null, "Invitada por", true), el("dd", null, ficha.referidoPor));
     var acciones = $("dueno-ficha-acciones");
     acciones.replaceChildren();
     mensaje("dueno-ficha-mensaje", "");
@@ -10154,11 +10177,11 @@
   function pintarUsoEventos(datosUso, ahora) {
     var uso = Analitica.prepararUso(datosUso, ahora);
     var mensajeUso = $("dueno-eventos-mensaje");
-    mensajeUso.textContent = !uso ? "Las estadísticas de uso no están disponibles." :
+    marcarInterfaz(mensajeUso).textContent = !uso ? "Las estadísticas de uso no están disponibles." :
       !uso.total ? "Todavía no hay eventos de uso en los últimos 30 días." : "";
     $("dueno-eventos-datos").hidden = !uso || !uso.total;
     var carga = datosUso && datosUso.carga;
-    $("dueno-eventos-carga").textContent = carga && carga.n ?
+    marcarInterfaz($("dueno-eventos-carga")).textContent = carga && carga.n ?
       "Mediana " + Dueno.formatearSegundos(carga.medianaMs) + " · Promedio " + Dueno.formatearSegundos(carga.promedioMs) +
         " · p90 " + Dueno.formatearSegundos(carga.p90Ms) + " · " + pl(carga.n, "apertura medida", "aperturas medidas") :
       "Todavía no hay mediciones.";
@@ -10187,13 +10210,13 @@
       return Object.assign({}, fila, { nombre: widget ? widget.nombre : fila.nombre });
     });
     barrasHorizontalesDueno("dueno-eventos-recuadros", recuadros, null);
-    if (!uso.pantallas.length) $("dueno-eventos-pantallas").append(el("p", "nota", "Sin aperturas registradas."));
-    if (!recuadros.length) $("dueno-eventos-recuadros").append(el("p", "nota", "Sin recuadros ocultados."));
+    if (!uso.pantallas.length) $("dueno-eventos-pantallas").append(el("p", "nota", "Sin aperturas registradas.", true));
+    if (!recuadros.length) $("dueno-eventos-recuadros").append(el("p", "nota", "Sin recuadros ocultados.", true));
   }
 
   function pintarUsoIADueno(datosUso, ahora) {
     var ia = Analitica.prepararIA(datosUso), rapidez = ia.rapidez;
-    $("dueno-eventos-ia-rapidez").textContent = rapidez ?
+    marcarInterfaz($("dueno-eventos-ia-rapidez")).textContent = rapidez ?
       "Promedio " + numDueno.format(rapidez.promedioSeg) + " s · Mediana " + numDueno.format(rapidez.medianaSeg) +
         " s · 9 de cada 10 respuestas tardan menos de " + numDueno.format(rapidez.p90Seg + 0.1) + " s" :
       "Todavía no hay tiempos de respuesta registrados.";
@@ -10203,8 +10226,8 @@
     ia.top.forEach(function (fila) {
       top.append(el("p", "nota", fila.nombre + " · " + pl(fila.total, "pregunta", "preguntas")));
     });
-    if (!ia.temas.length) $("dueno-eventos-ia-temas").append(el("p", "nota", "Todavía no hay temas registrados."));
-    if (!ia.top.length) $("dueno-eventos-ia-top").append(el("p", "nota", "Todavía no hay personas en el listado."));
+    if (!ia.temas.length) $("dueno-eventos-ia-temas").append(el("p", "nota", "Todavía no hay temas registrados.", true));
+    if (!ia.top.length) $("dueno-eventos-ia-top").append(el("p", "nota", "Todavía no hay personas en el listado.", true));
     pintarCupoIADueno(datosUso, ahora);
   }
 
@@ -10218,7 +10241,7 @@
     var bd = salud.bd, fotos = salud.fotos, acciones = salud.acciones;
     var barra = $("dueno-bd-barra"), tablas = $("dueno-bd-tablas");
     barra.hidden = !bd;
-    $("dueno-bd-tamano").textContent = bd ? Dueno.formatearTamano(bd.bytes) + " de 500 MB del plan gratis" : "Tamaño de la base de datos no disponible.";
+    marcarInterfaz($("dueno-bd-tamano")).textContent = bd ? Dueno.formatearTamano(bd.bytes) + " de 500 MB del plan gratis" : "Tamaño de la base de datos no disponible.";
     tablas.replaceChildren();
     if (bd) {
       barra.value = Dueno.bytesAMegabytes(bd.bytes);
@@ -10226,11 +10249,11 @@
         tablas.append(el("li", null, tabla.tabla + " · " + Dueno.formatearTamano(tabla.bytes)));
       });
     }
-    $("dueno-salud-fotos").textContent = fotos ? pl(fotos.archivos, "archivo", "archivos") + " · " +
+    marcarInterfaz($("dueno-salud-fotos")).textContent = fotos ? pl(fotos.archivos, "archivo", "archivos") + " · " +
       Dueno.formatearTamano(fotos.bytes) + (fotos.archivos >= 5000 ? " (conteo limitado a 5.000 archivos)" : "") : "Datos de fotos no disponibles.";
     listaDueno("dueno-salud-acciones", acciones || [], acciones ? "Todavía no hay acciones registradas." : "Historial no disponible.", function (li, fila) {
       var textos = textosCuentaDueno[fila.accion];
-      li.append(el("strong", null, fila.accion === "respaldo_crear" ? "Respaldo de la base" : textos ? textos[3] : "Acción sobre cuenta"),
+      li.append(el("strong", null, fila.accion === "respaldo_crear" ? "Respaldo de la base" : textos ? textos[3] : "Acción sobre cuenta", true),
         el("p", "banco-texto", fila.correo + " · " + fechaDueno(fila.creado_en)));
     });
   }
@@ -10264,7 +10287,7 @@
     });
   });
   $("dueno-probar-ia").addEventListener("click", function () {
-    if (!soyDueno() || !permisosDueno.actuar || !confirm("Esta prueba de IA gasta 1 consulta. ¿Continuar?")) return;
+    if (!soyDueno() || !permisosDueno.actuar || !confirm(traducirInterfaz("Esta prueba de IA gasta 1 consulta. ¿Continuar?"))) return;
     probarServicioDueno(this, "dueno-ia-resultado", "IA", function () {
       return preguntarEnFlujo({ pregunta: "Escribe únicamente la palabra OK." }, function () {}).then(function (respuesta) {
         if (!/^ok[.!]?$/i.test(respuesta.trim())) throw new Error("La IA no devolvió la respuesta esperada.");
@@ -10301,7 +10324,7 @@
     pintarPermisosDueno(d.miRol);
     pintarAdminsDueno(d.admins);
     var r = d.resumen || {};
-    $("dueno-hora").textContent = d.generado ? "Datos de " + fechaDueno(d.generado) + "." : "";
+    marcarInterfaz($("dueno-hora")).textContent = d.generado ? "Datos de " + fechaDueno(d.generado) + "." : "";
     var kpis = [
       ["👥", r.registrados, "Personas registradas", "+" + r.nuevos7 + " esta semana · " + r.confirmados + " confirmaron el correo", "registrados"],
       ["🔥", r.activos7, "Usaron NOVA (7 días)", r.hoy + " en las últimas 24 horas", "activos7"],
@@ -10347,18 +10370,18 @@
       boton.hidden = filtro[0] === "prueba" && ocultarPruebaDueno.checked;
       boton.setAttribute("aria-pressed", String(vistaDueno.filtro === filtro[0]));
     });
-    $("dueno-conteo").textContent = "Mostrando " + numDueno.format(personas.length) + " de " + numDueno.format(conteos.todos) + " personas";
+    marcarInterfaz($("dueno-conteo")).textContent = "Mostrando " + numDueno.format(personas.length) + " de " + numDueno.format(conteos.todos) + " personas";
     var ul = $("dueno-personas"); ul.replaceChildren();
-    if (!personas.length) ul.append(el("li", "vacio", "Nadie coincide con la búsqueda."));
+    if (!personas.length) ul.append(el("li", "vacio", "Nadie coincide con la búsqueda.", true));
     personas.forEach(function (p) {
       var li = el("li", "banco-item dueno-persona"), cab = el("div", "banco-cab");
       var app = el("button", "banco-app dueno-abrir-ficha");
       app.type = "button";
       var icono = el("span", "dueno-emoji", p.dueno ? "👑" : p.prueba ? "🧪" : "👤");
       icono.setAttribute("aria-hidden", "true");
-      app.append(icono, el("span", "dueno-correo", p.correo || "Sin correo"));
+      app.append(icono, el("span", "dueno-correo", p.correo || traducirInterfaz("Sin correo")));
       app.addEventListener("click", function () { abrirFichaDueno(p); });
-      cab.append(app, el("small", null, p.ultimoUso ? "usó " + cuandoBanco(Date.parse(p.ultimoUso)) : "nunca entró"));
+      cab.append(app, el("small", null, p.ultimoUso ? "usó " + cuandoBanco(Date.parse(p.ultimoUso)) : "nunca entró", true));
       var det = "Se registró el " + fechaDueno(p.registro) + (p.confirmado ? "" : " · no ha confirmado el correo") + (p.prueba ? " · cuenta de prueba" : "");
       var chips = el("div", "dueno-chips");
       [p.bloqueado ? "Bloqueada" : "", p.plataforma === "android" ? "📱 Android" + (p.version ? " " + p.version : "") : p.plataforma === "web" ? "🌐 Navegador" : "",
@@ -10554,17 +10577,17 @@
   }
 
   async function pintarEstadoMfaDueno(visita) {
-    $("dueno-mfa-estado").textContent = "Comprobando…";
+    marcarInterfaz($("dueno-mfa-estado")).textContent = "Comprobando…";
     $("dueno-mfa-activar").hidden = true;
     try {
       var factores = await factoresMfaDueno();
       if (!visitaDuenoActiva(visita)) return;
       var activada = Boolean(Dueno.factorTotpVerificado(factores));
-      $("dueno-mfa-estado").textContent = activada ? "Activada ✅" : "No activada";
+      marcarInterfaz($("dueno-mfa-estado")).textContent = activada ? "Activada ✅" : "No activada";
       $("dueno-mfa-activar").hidden = activada;
     } catch (error) {
       if (visitaDuenoActiva(visita)) {
-        $("dueno-mfa-estado").textContent = "No se pudo consultar el estado.";
+        marcarInterfaz($("dueno-mfa-estado")).textContent = "No se pudo consultar el estado.";
         $("dueno-mfa-activar").hidden = false;
       }
     }
@@ -10647,9 +10670,9 @@
   $("dueno-respaldo-crear").addEventListener("click", async function () {
     var boton = this, visita = visitaPendienteDueno;
     if (!visitaDuenoActiva(visita) || !permisosDueno.actuar || boton.disabled) return;
-    if (!confirm("¿Hacer un respaldo de la base de NOVA ahora?")) return;
+    if (!confirm(traducirInterfaz("¿Hacer un respaldo de la base de NOVA ahora?"))) return;
     boton.disabled = true;
-    boton.textContent = "Guardando…";
+    marcarInterfaz(boton).textContent = "Guardando…";
     mensaje("dueno-respaldo-mensaje", "Guardando…");
     try {
       var r = await pedirAccionDueno({ accion: "respaldo_crear" });
@@ -10660,7 +10683,7 @@
       if (visitaDuenoActiva(visita) && !error.cancelado) mensaje("dueno-respaldo-mensaje", error.message, true);
     } finally {
       boton.disabled = false;
-      boton.textContent = "Hacer respaldo ahora";
+      marcarInterfaz(boton).textContent = "Hacer respaldo ahora";
     }
   });
 
@@ -10693,7 +10716,7 @@
   }
 
   function pintarActualizadoDueno() {
-    $("dueno-actualizado").textContent = actualizadoDueno ?
+    marcarInterfaz($("dueno-actualizado")).textContent = actualizadoDueno ?
       "Actualizado hace " + Math.max(0, Math.floor((Date.now() - actualizadoDueno) / 1000)) + " s" : "";
   }
   function pasoRelojDueno() {
@@ -10825,7 +10848,7 @@
     Promise.resolve().then(function () { return navigator.clipboard.writeText(url); }).then(function () {
       toast("Enlace copiado");
     }).catch(function () {
-      if (panelDuenoAbierto()) window.prompt("Copia el enlace al panel", url);
+      if (panelDuenoAbierto()) window.prompt(traducirInterfaz("Copia el enlace al panel"), url);
     });
   });
   if (filtrosDueno.some(function (filtro) { return filtro[0] === vistaDuenoGuardada.filtro; })) {
@@ -10954,11 +10977,11 @@
 
     var cont = $("cal-detalle"); cont.replaceChildren();
     var elegido = calVista.dia && c.dias.find(function (x) { return x.clave === calVista.dia; });
-    if (!elegido) { cont.append(el("p", "nota", "Toca un día para ver sus movimientos.")); return; }
+    if (!elegido) { cont.append(el("p", "nota", "Toca un día para ver sus movimientos.", true)); return; }
     var cab = el("div", "seccion-cabecera");
     cab.append(el("h2", "cal-dia-titulo", fechaDelDia(elegido.clave)));
     cont.append(cab);
-    var t = el("p", "nota", elegido.cantidad && !ocultos ? "Gastos " + dinero(elegido.gastos) + " · Ingresos " + dinero(elegido.ingresos) : elegido.movimientos.length ? "" : "Este día no tiene movimientos.");
+    var t = el("p", "nota", elegido.cantidad && !ocultos ? "Gastos " + dinero(elegido.gastos) + " · Ingresos " + dinero(elegido.ingresos) : elegido.movimientos.length ? "" : "Este día no tiene movimientos.", true);
     if (t.textContent) cont.append(t);
     if (elegido.movimientos.length) { var lista = el("div", "dias"); cont.append(lista); listaPorDia(lista, elegido.movimientos, ""); }
   }
@@ -10978,8 +11001,8 @@
   function abrirMapaCalor() {
     var lugs = NovaConsejos.lugares(datos.movimientos, 60);
     abrirCapa("pantalla-calor");
-    if (!lugs.length) { $("mapa-calor").textContent = "Todavía no hay pagos con ubicación guardada."; return; }
-    $("mapa-calor").textContent = "Cargando el mapa…";
+    if (!lugs.length) { marcarInterfaz($("mapa-calor")).textContent = "Todavía no hay pagos con ubicación guardada."; return; }
+    marcarInterfaz($("mapa-calor")).textContent = "Cargando el mapa…";
     cargarLeaflet().then(function () {
       var L = window.L, caja = $("mapa-calor");
       if (mapaCalor) { mapaCalor.remove(); mapaCalor = null; }
@@ -10994,16 +11017,16 @@
       });
       grupo.addTo(mapaCalor);
       setTimeout(function () { mapaCalor.invalidateSize(); mapaCalor.fitBounds(grupo.getBounds().pad(0.3), { maxZoom: 17 }); }, 200);
-    }).catch(function () { $("mapa-calor").textContent = "No se pudo cargar el mapa. Revisa tu conexión."; });
+    }).catch(function () { marcarInterfaz($("mapa-calor")).textContent = "No se pudo cargar el mapa. Revisa tu conexión."; });
   }
 
   // ---------- Meta compartida del grupo ----------
   function pintarMetaGrupo(g) {
     var caja = $("grupo-meta"); caja.replaceChildren();
-    caja.append(el("span", "titulo-det", "🎯 Meta del grupo"));
+    caja.append(el("span", "titulo-det", "🎯 Meta del grupo", true));
     if (!g.meta_objetivo) {
-      caja.append(el("p", "nota", "Ahorren juntos para algo (un viaje, un regalo): cada uno anota lo que aporta y se ve el avance de todos."));
-      var crear = el("button", "mini", "🎯 Crear una meta para el grupo"); crear.type = "button";
+      caja.append(el("p", "nota", "Ahorren juntos para algo (un viaje, un regalo): cada uno anota lo que aporta y se ve el avance de todos.", true));
+      var crear = el("button", "mini", "🎯 Crear una meta para el grupo", true); crear.type = "button";
       crear.addEventListener("click", function () {
         abrirEditor({ titulo: "Meta del grupo", campos: [{ clave: "nombre", etiqueta: "¿Para qué ahorran?", tipo: "texto", valor: "", requerido: true, max: 60 }, { clave: "objetivo", etiqueta: "¿Cuánto necesitan?", tipo: "plata", valor: "" }],
           guardar: function (v) { return fuente.actualizar("grupos", g.id, { meta_nombre: v.nombre, meta_objetivo: v.objetivo }).then(function (n) { Object.assign(g, n); }); } });
@@ -11012,13 +11035,13 @@
     }
     var aportes = datos.aportes_grupo.filter(function (x) { return x.grupo_id === g.id; }).sort(function (a, b) { return String(b.fecha).localeCompare(String(a.fecha)) || b.id - a.id; });
     var r = NovaConsejos.progresoMetaGrupo(g.meta_objetivo, aportes, g.miembros);
-    caja.append(el("strong", null, g.meta_nombre || "Meta"), barraSimple(r.pct), el("p", "calc-res", ocultos ? "••••" : (r.cumplida ? "🎉 ¡Meta cumplida! " : "") + dinero(r.total) + " de " + dinero(r.objetivo) + " (" + r.pct + " %)" + (r.falta > 0 ? " · faltan " + dinero(r.falta) : "")));
+    caja.append(el("strong", null, g.meta_nombre || traducirInterfaz("Meta")), barraSimple(r.pct), el("p", "calc-res", ocultos ? "••••" : (r.cumplida ? "🎉 ¡Meta cumplida! " : "") + dinero(r.total) + " de " + dinero(r.objetivo) + " (" + r.pct + " %)" + (r.falta > 0 ? " · faltan " + dinero(r.falta) : ""), true));
     var ul = el("ul", "lista-simple");
     g.miembros.forEach(function (n) { ul.append(el("li", null, n + ": " + (ocultos ? "••••" : dinero(r.porPersona[n] || 0)))); });
     caja.append(ul);
-    var fila = el("div", "meta-abono"), sel = el("select"), inp = el("input"), ok = el("button", "primario", "Aportar");
+    var fila = el("div", "meta-abono"), sel = el("select"), inp = el("input"), ok = el("button", "primario", "Aportar", true);
     g.miembros.forEach(function (n) { var o = el("option", null, n); o.value = n; sel.append(o); });
-    inp.className = "campo-plata"; inp.inputMode = "numeric"; inp.placeholder = "Aporte, ej. 50 mil"; inp.setAttribute("aria-label", "Valor del aporte"); ok.type = "button";
+    inp.className = "campo-plata"; inp.inputMode = "numeric"; marcarAtributosInterfaz(inp).placeholder = "Aporte, ej. 50 mil"; inp.setAttribute("aria-label", "Valor del aporte"); ok.type = "button";
     ok.addEventListener("click", function () {
       var v = leerValor(inp.value); if (!(v > 0)) { inp.focus(); return; }
       ok.disabled = true;
@@ -11036,7 +11059,7 @@
       });
       caja.append(li);
     });
-    var editar = el("button", "mini", "✏️ Editar la meta"); editar.type = "button";
+    var editar = el("button", "mini", "✏️ Editar la meta", true); editar.type = "button";
     editar.addEventListener("click", function () {
       abrirEditor({ titulo: "Editar la meta del grupo", campos: [{ clave: "nombre", etiqueta: "¿Para qué ahorran?", tipo: "texto", valor: g.meta_nombre, requerido: true, max: 60 }, { clave: "objetivo", etiqueta: "¿Cuánto necesitan?", tipo: "plata", valor: num(g.meta_objetivo) }],
         guardar: function (v) { return fuente.actualizar("grupos", g.id, { meta_nombre: v.nombre, meta_objetivo: v.objetivo }).then(function (n) { Object.assign(g, n); }); },
@@ -11082,8 +11105,8 @@
     }
     var archivo = el("input"); archivo.type = "file"; archivo.accept = "image/*"; archivo.hidden = true;
     archivo.setAttribute("aria-label", "Seleccionar imagen: " + opc.titulo);
-    var agregar = el("button", "mini", m.foto_ruta ? "🔄 Cambiar foto" : "📷 Agregar foto"); agregar.type = "button";
-    var quitar = el("button", "mini", "🗑 Quitar foto"); quitar.type = "button"; quitar.hidden = !m.foto_ruta;
+    var agregar = el("button", "mini", m.foto_ruta ? "🔄 Cambiar foto" : "📷 Agregar foto", true); agregar.type = "button";
+    var quitar = el("button", "mini", "🗑 Quitar foto", true); quitar.type = "button"; quitar.hidden = !m.foto_ruta;
     agregar.addEventListener("click", function () {
       if (!puede) { pintarMensaje(aviso, "La foto se puede agregar cuando tengas internet y ya esté enviado.", true); return; }
       archivo.click();
@@ -11100,7 +11123,7 @@
         .finally(function () { agregar.disabled = false; });
     });
     quitar.addEventListener("click", function () {
-      if (!confirm("¿Quitar esta foto?")) return;
+      if (!confirm(traducirInterfaz("¿Quitar esta foto?"))) return;
       var vieja = m.foto_ruta;
       fuente.actualizar(opc.tabla, m.id, { foto_ruta: null }).then(function (n) { Object.assign(m, n); return fuente.fotos.borrar(vieja); })
         .then(function () { toast("Foto quitada"); vivo = false; opc.repintar(); })
@@ -11108,7 +11131,7 @@
     });
     var fila = el("div", "det-foto-botones"); fila.append(agregar, quitar, archivo);
     if (opc.productos && m.foto_ruta && puede) {
-      var sep = el("button", "mini", "🧾 Separar los productos"); sep.type = "button";
+      var sep = el("button", "mini", "🧾 Separar los productos", true); sep.type = "button";
       var lista = el("div", "productos-recibo");
       sep.addEventListener("click", function () {
         if (!iaDisponible()) { pintarMensaje(aviso, "La IA no está disponible ahora mismo.", true); return; }
@@ -11122,8 +11145,8 @@
             if (!items.length) { pintarMensaje(aviso, "No pude leer productos en esta foto. Prueba con una foto más cercana y con buena luz.", true); return; }
             var ul = el("ul", "lista-simple");
             items.forEach(function (x) { var li = el("li", "consejo"); var t = el("div"); t.append(el("strong", null, (x.cantidad > 1 ? x.cantidad + "× " : "") + x.nombre), el("small", null, ocultos ? "••••" : pesos.format(x.valor))); li.append(t); ul.append(li); });
-            lista.append(el("p", "calc-res", (d.comercio ? d.comercio + " · " : "") + items.length + (items.length === 1 ? " producto" : " productos")), ul);
-            var guardar = el("button", "mini", "📝 Guardar en la nota"); guardar.type = "button";
+            lista.append(el("p", "calc-res", (d.comercio ? d.comercio + " · " : "") + items.length + (items.length === 1 ? " producto" : " productos"), true), ul);
+            var guardar = el("button", "mini", "📝 Guardar en la nota", true); guardar.type = "button";
             guardar.addEventListener("click", function () {
               var txt = "Productos: " + items.map(function (x) { return (x.cantidad > 1 ? x.cantidad + " " : "") + x.nombre + " " + pesos.format(x.valor); }).join(", ");
               var base = m.nota ? m.nota + "\n" : "", nota = (base + txt).slice(0, 500);
@@ -11162,7 +11185,7 @@
 
     // Cabecera: nombre, tipo y valor
     var cab = el("article", "tarjeta det-cabecera"), txt = el("div", "mov-texto");
-    txt.append(el("strong", null, m.descripcion), el("small", null, (esIngreso ? "Ingreso" : "Gasto") + (m.estado === "pendiente" ? " · pendiente" : "") + (otraMoneda ? " · " + Mon.formatoMonto(m.monto_original, m.moneda) : "")));
+    txt.append(el("strong", null, m.descripcion), el("small", null, (esIngreso ? "Ingreso" : "Gasto") + (m.estado === "pendiente" ? " · pendiente" : "") + (otraMoneda ? " · " + Mon.formatoMonto(m.monto_original, m.moneda) : ""), true));
     cab.append(pintarIcono(el("span", "mov-icono"), c), txt, el("span", "det-monto" + (esIngreso ? " positivo" : ""), dineroSigno(num(m.monto), m.tipo)));
     cont.append(cab);
 
@@ -11176,7 +11199,7 @@
     if (m.viajes) datosCaja.append(filaDetalle("Viajes", String(m.viajes)));
     cont.append(datosCaja);
     cont.append(pintarFotoRecibo(m));
-    var repetir = el("button", "mini", "🔁 Repetir este " + (esIngreso ? "ingreso" : "gasto")); repetir.type = "button";
+    var repetir = el("button", "mini", "🔁 Repetir este " + (esIngreso ? "ingreso" : "gasto"), true); repetir.type = "button";
     repetir.addEventListener("click", function () {
       repetir.disabled = true;
       var fila = { cuenta_id: m.cuenta_id, categoria_id: m.categoria_id, tipo: m.tipo, monto: m.monto, descripcion: m.descripcion, etiquetas: m.etiquetas || [], fecha: new Date().toISOString() };
@@ -11187,7 +11210,7 @@
       })
         .catch(function (err) { toast("No se pudo repetir: " + err.message); }).finally(function () { repetir.disabled = false; });
     });
-    var duplicar = el("button", "mini", "Duplicar"); duplicar.type = "button";
+    var duplicar = el("button", "mini", "Duplicar", true); duplicar.type = "button";
     duplicar.addEventListener("click", function () { duplicarMovimiento(m); });
     var acciones = el("div", "det-acciones");
     acciones.append(repetir, duplicar);
@@ -11205,7 +11228,7 @@
       if (editable) chip.append(x);
       tagCaja.append(chip);
     });
-    var entrada = el("input"); entrada.placeholder = "+ #etiqueta"; entrada.maxLength = 30; entrada.setAttribute("aria-label", "Agregar etiqueta");
+    var entrada = el("input"); marcarAtributosInterfaz(entrada).placeholder = "+ #etiqueta"; entrada.maxLength = 30; entrada.setAttribute("aria-label", "Agregar etiqueta");
     function agregar() {
       var t = limpiarEtiqueta(entrada.value);
       if (t && actuales.indexOf(t) < 0) guardarEtiquetas(actuales.concat([t])); else entrada.value = "";
@@ -11221,7 +11244,7 @@
       tagCaja.append(b);
     });
     if (editable && m.tipo === "gasto" && !m.transferencia) {
-      var ded = el("div", "formulario"), selector = el("select"), label = el("label", null, "Deducible");
+      var ded = el("div", "formulario"), selector = el("select"), label = el("label", null, "Deducible", true);
       selector.id = "det-deducible";
       label.htmlFor = selector.id;
       llenarTiposDeducibles(selector);
@@ -11241,7 +11264,7 @@
       if (pr.conPresupuesto && pr.limite > 0) {
         var pct = Math.min(100, Math.round((pr.gastado / pr.limite) * 100)), caja = el("article", "tarjeta det-presupuesto");
         var tit = el("div", "fila-titulo"); tit.style.cssText = "display:flex;justify-content:space-between";
-        var lb = el("span", "titulo-det", "Presupuesto del periodo"), pc = el("strong", null, Math.round((pr.gastado / pr.limite) * 100) + " %");
+        var lb = el("span", "titulo-det", "Presupuesto del periodo", true), pc = el("strong", null, Math.round((pr.gastado / pr.limite) * 100) + " %");
         pc.style.color = pr.gastado > pr.limite ? "var(--danger)" : "var(--accent)";
         tit.append(lb, pc);
         var barra = el("div", "barra-presupuesto" + (pr.gastado > pr.limite ? " pasado" : "")), i = el("span"); i.style.width = pct + "%"; barra.append(i);
@@ -11255,13 +11278,13 @@
       var lat = Number(m.lat), lng = Number(m.lng), d = 0.004, mapaCaja = el("article", "tarjeta");
       var marco = el("div", "det-mapa"); marco.setAttribute("aria-label", "Mapa satelital del lugar del pago");
       var contL = el("div", "mapa-capa"), marcoG = el("iframe", "mapa-capa mapa-google");
-      marcoG.title = "Mapa de Google del lugar del pago"; marcoG.hidden = true; marcoG.referrerPolicy = "no-referrer-when-downgrade"; marcoG.setAttribute("allowfullscreen", "");
+      marcarAtributosInterfaz(marcoG).title = "Mapa de Google del lugar del pago"; marcoG.hidden = true; marcoG.referrerPolicy = "no-referrer-when-downgrade"; marcoG.setAttribute("allowfullscreen", "");
       marco.append(contL, marcoG);
-      var modos = el("div", "det-mapa-modos"), bG = el("button", null, "Google"), bSat = el("button", null, "🛰 Satélite"), bMapa = el("button", null, "🗺 Calles");
+      var modos = el("div", "det-mapa-modos"), bG = el("button", null, "Google", true), bSat = el("button", null, "🛰 Satélite", true), bMapa = el("button", null, "🗺 Calles", true);
       [bG, bSat, bMapa].forEach(function (b) { b.type = "button"; });
       modos.append(bG, bSat, bMapa);
-      var dir = el("div", "det-direccion"), dirTxt = el("span", null, "Buscando la dirección…");
-      var abrir = el("a", null, "Abrir en Mapas"); abrir.href = "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lng; abrir.target = "_blank"; abrir.rel = "noopener";
+      var dir = el("div", "det-direccion"), dirTxt = el("span", null, "Buscando la dirección…", true);
+      var abrir = el("a", null, "Abrir en Mapas", true); abrir.href = "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lng; abrir.target = "_blank"; abrir.rel = "noopener";
       dir.append(dirTxt, abrir);
       mapaCaja.append(marco, modos, dir); cont.append(mapaCaja);
       var idAhora = detalleId;
@@ -11271,10 +11294,10 @@
       var cerca = pagosCerca(m);
       if (cerca.length) {
         var otros = el("article", "tarjeta det-otros"), ul = el("ul", "lista-simple");
-        otros.append(el("span", "titulo-det", "Otros pagos en este lugar"));
+        otros.append(el("span", "titulo-det", "Otros pagos en este lugar", true));
         cerca.slice().sort(function (a, b) { return new Date(b.fecha) - new Date(a.fecha); }).slice(0, 8).forEach(function (o) {
           var oc = categoria(o.categoria_id) || { nombre: "Sin categoría", icono: "otro" }, li = el("li", "mov"), t2 = el("div", "mov-texto"), v = el("div", "mov-valor");
-          t2.append(el("strong", null, o.descripcion), el("small", null, fechaCorta.format(new Date(o.fecha)) + " de " + new Date(o.fecha).getFullYear() + " · " + nombreCategoriaParaMostrar(oc.nombre)));
+          t2.append(el("strong", null, o.descripcion), el("small", null, fechaCorta.format(new Date(o.fecha)) + " de " + new Date(o.fecha).getFullYear() + " · " + nombreCategoriaParaMostrar(oc.nombre), true));
           v.append(el("strong", o.tipo === "ingreso" ? "positivo" : null, dineroSigno(num(o.monto), o.tipo)));
           li.tabIndex = 0; li.append(pintarIcono(el("span", "mov-icono chico"), oc), t2, v);
           li.addEventListener("click", function () { detalleId = o.id; pintarDetalle(); document.querySelector("#pantalla-detalle").scrollTop = 0; });
@@ -11284,10 +11307,10 @@
       }
     } else {
       var sin = el("article", "tarjeta"), ayuda = el("p", "nota");
-      ayuda.textContent = datos.perfil.guardar_ubicacion ? "Este pago no tiene ubicación." : "Para ver el mapa de tus compras, activa «Guardar ubicación» en Ajustes. Solo se guarda la de los pagos nuevos que anotes.";
-      sin.append(el("strong", null, "📍 Sin ubicación"), ayuda);
+      marcarInterfaz(ayuda).textContent = datos.perfil.guardar_ubicacion ? "Este pago no tiene ubicación." : "Para ver el mapa de tus compras, activa «Guardar ubicación» en Ajustes. Solo se guarda la de los pagos nuevos que anotes.";
+      sin.append(el("strong", null, "📍 Sin ubicación", true), ayuda);
       if (!datos.perfil.guardar_ubicacion) {
-        var act = el("button", "primario", "Activar la ubicación"); act.type = "button";
+        var act = el("button", "primario", "Activar la ubicación", true); act.type = "button";
         act.addEventListener("click", function () { guardarPerfil({ guardar_ubicacion: true }, "exportar-mensaje", "").then(function () { toast("Ubicación activada: los próximos pagos la guardan"); pintarDetalle(); }); });
         sin.append(act);
       }
@@ -11478,7 +11501,7 @@
     var lista = datos.conversaciones.filter(function (c) { return !q || A.sinTildes(c.titulo).indexOf(q) >= 0; });
     if (!lista.length) {
       ul.append(el("li", "vacio", datos.conversaciones.length ? "No hay conversaciones con ese nombre."
-        : "Todavía no tienes conversaciones. Toca el lápiz de arriba para preguntarle algo a NOVA IA."));
+        : "Todavía no tienes conversaciones. Toca el lápiz de arriba para preguntarle algo a NOVA IA.", true));
     }
     lista.forEach(function (c) {
       var li = el("li", "chat-fila");
@@ -11534,12 +11557,12 @@
     soltarParrafo();
     if (m.sinWeb) {
       var aviso = el("div", "ia-fuentes");
-      aviso.append(el("small", null, "🌐 Ahora no pude buscar en internet, así que no tengo el precio de hoy. Escríbeme cuánto cuesta y hago la cuenta contigo."));
+      aviso.append(el("small", null, "🌐 Ahora no pude buscar en internet, así que no tengo el precio de hoy. Escríbeme cuánto cuesta y hago la cuenta contigo.", true));
       li.append(aviso);
     }
     if (m.fuentes.length) {
       var f = el("div", "ia-fuentes");
-      f.append(el("small", null, "🌐 Busqué en internet:"));
+      f.append(el("small", null, "🌐 Busqué en internet:", true));
       m.fuentes.forEach(function (x) {
         var a = el("a", null, x.titulo.replace(/^www\./, "")); a.href = x.url; a.target = "_blank"; a.rel = "noopener";
         f.append(a);
@@ -11567,7 +11590,7 @@
     if (!precio) return null;
     var nombre = m.producto || nombreDeCompra(pregunta), a = A.alcanza(precio, datos.movimientos, saldoTotal(), new Date());
     var li = el("li", "nova tarjeta-ia alcanza-tarjeta " + a.veredicto);
-    li.append(el("small", "tia-titulo", "¿Te alcanza para " + nombre + "?"));
+    li.append(el("small", "tia-titulo", "¿Te alcanza para " + nombre + "?", true));
     li.append(el("strong", "alc-veredicto", { si: "✅ Sí te alcanza", justo: "⚠️ Te alcanza, pero quedas justo", no: "❌ Todavía no te alcanza" }[a.veredicto]));
     var tabla = el("table", "ia-tabla alc-tabla");
     function fila(n, v, clase) { var tr = el("tr", clase || null); tr.append(el("td", null, n), el("td", "num", v)); tabla.append(tr); }
@@ -11584,29 +11607,29 @@
     var barra = el("div", "barra alc-barra"), lleno = el("span");
     lleno.style.width = Math.max(2, Math.min(100, a.saldo > 0 ? (a.saldo / precio) * 100 : 0)) + "%";
     barra.append(lleno);
-    li.append(barra, el("small", "nota", Math.min(100, Math.round(a.saldo > 0 ? (a.saldo / precio) * 100 : 0)) + "% del precio ya lo tienes en tus cuentas."));
+    li.append(barra, el("small", "nota", Math.min(100, Math.round(a.saldo > 0 ? (a.saldo / precio) * 100 : 0)) + "% del precio ya lo tienes en tus cuentas.", true));
     var consejo = a.veredicto === "si" ? "Puedes comprarlo y seguir con un mes de gastos de respaldo. Igual compara precios antes de pagar."
       : a.veredicto === "justo" ? "Si lo compras ya, te quedas con menos de lo que gastas en un mes. Mejor junta un poco más o busca una cuota sin intereses."
       : a.meses ? "Ahorrando lo que te sobra cada mes, lo tienes en " + a.meses + (a.meses === 1 ? " mes" : " meses") + ". Crea una meta y NOVA te va mostrando cuánto llevas."
       : !a.mesesConDatos ? "Cuando NOVA tenga tus ingresos y gastos de los meses pasados te dirá en cuánto tiempo lo juntas."
       : "Hoy gastas más de lo que te entra, así que no alcanzas a ahorrar para esto. Mira en Análisis dónde puedes recortar.";
     li.append(el("p", "nota alc-consejo", consejo));
-    if (deInternet) li.append(el("small", "nota", "El precio lo buscó NOVA IA en internet: puede cambiar según la tienda y el día."));
+    if (deInternet) li.append(el("small", "nota", "El precio lo buscó NOVA IA en internet: puede cambiar según la tienda y el día.", true));
     var acc = el("div", "tia-acciones");
     if (!compartido(espacioActual()) && a.veredicto !== "si") {
-      var b = el("button", "tia-accion", "🎯 Crear meta: " + nombre); b.type = "button";
+      var b = el("button", "tia-accion", "🎯 Crear meta: " + nombre, true); b.type = "button";
       b.addEventListener("click", function () {
         b.disabled = true;
         var meta = { nombre: nombre, objetivo: precio };
         if (a.cuando) meta.fecha_limite = A.claveDia(new Date(a.cuando));
         fuente.crear("metas", meta).then(function (n) {
           datos.metas.push(n); pintar();
-          b.textContent = "✓ Meta creada"; toast("🎯 Meta creada", nombre + " · " + dinero(precio));
+          marcarInterfaz(b).textContent = "✓ Meta creada"; toast("🎯 Meta creada", nombre + " · " + dinero(precio));
         }).catch(function (e) { b.disabled = false; toast("No se pudo crear la meta", e.message); });
       });
       acc.append(b);
     }
-    var v = el("button", "tia-accion", "📊 Ver mis metas"); v.type = "button";
+    var v = el("button", "tia-accion", "📊 Ver mis metas", true); v.type = "button";
     v.addEventListener("click", function () { cerrarCapa(); setTimeout(function () { ir("planes"); }, 80); });
     acc.append(v);
     li.append(acc);
@@ -11621,7 +11644,7 @@
     if (!t) return null;
     var li = el("li", "nova tarjeta-ia");
     li.append(el("small", "tia-titulo", t.titulo), el("strong", "tia-total", (t.tipo === "ingreso" && t.total > 0 && !ocultos ? "+" : "") + dinero(t.total)),
-      el("small", "nota", t.cantidad ? t.cantidad + (t.cantidad === 1 ? " movimiento" : " movimientos") : "No hay movimientos en ese periodo."));
+      el("small", "nota", t.cantidad ? t.cantidad + (t.cantidad === 1 ? " movimiento" : " movimientos") : "No hay movimientos en ese periodo.", true));
     var max = Math.max.apply(null, t.serie.map(function (x) { return x.valor; }).concat([1]));
     if (t.total > 0 && t.porCategoria) {
       var ul = el("ul", "tia-barras");
@@ -11650,7 +11673,7 @@
     if (t.movimientos.length) {
       var lista = el("ul", "lista-mov tia-movs");
       t.movimientos.forEach(function (m) { lista.append(filaMovimiento(m, true)); });
-      li.append(el("small", "tia-sub", t.cantidad > t.movimientos.length ? "Los " + t.movimientos.length + " más grandes" : "Los movimientos detrás del número"), lista);
+      li.append(el("small", "tia-sub", t.cantidad > t.movimientos.length ? "Los " + t.movimientos.length + " más grandes" : "Los movimientos detrás del número", true), lista);
     }
     var acc = el("div", "tia-acciones"), filtroBusqueda = {
       tipo: t.tipo, categoriaId: t.categoriaId, desde: A.claveDia(t.periodo.desde), hasta: A.claveDia(new Date(t.periodo.hasta.getTime() - 1))
@@ -11699,7 +11722,7 @@
     if (ocultos || !fuente) return;
     var clave = claveComodidad("notas-nova");
     var notas = NovaHerramientas.actualizarNotas(leerLocal(clave, []));
-    if (!notas.length) lista.append(el("li", "vacio", "Todavía no hay notas guardadas."));
+    if (!notas.length) lista.append(el("li", "vacio", "Todavía no hay notas guardadas.", true));
     notas.forEach(function (n) {
       var fila = el("li", "tarjeta formulario");
       fila.append(el("small", "nota", fechaCorta.format(new Date(n.fecha))),
@@ -11742,7 +11765,7 @@
     });
     actualizarBotonNota();
     $("chat-bienvenida").hidden = chatActual.mensajes.length > 0;
-    $("chat-titulo").textContent = chatActual.titulo || "Nueva conversación";
+    $("chat-titulo").textContent = chatActual.titulo || traducirInterfaz("Nueva conversación");
     $("chat-borrar").hidden = !chatActual.id;
     var sug = $("chat-sugerencias");
     sug.replaceChildren();
@@ -11795,7 +11818,7 @@
   }
   $("chat-borrar").addEventListener("click", function () {
     var id = chatActual.id;
-    if (!id || !confirm("¿Borrar esta conversación?")) return;
+    if (!id || !confirm(traducirInterfaz("¿Borrar esta conversación?"))) return;
     fuente.borrar("conversaciones", id).then(function () {
       datos.conversaciones = datos.conversaciones.filter(function (c) { return c.id !== id; });
       reiniciarChat(); cerrarCapa(); pintarIA(); toast("Conversación borrada");
@@ -11987,7 +12010,7 @@
         if (pendiente !== r) return;
         var tasa = t ? tasaABase(r.moneda, t.rates) : null;
         if (tasa > 0) { r.tasa = tasa; r.monto = aBase(r.montoOriginal, tasa); r.listo = true; }
-        $("previa-monto").textContent = Mon.formatoMonto(r.montoOriginal, r.moneda) + (tasa > 0 ? " = " + pesos.format(r.monto) : " · sin tasa de cambio");
+        marcarInterfaz($("previa-monto")).textContent = Mon.formatoMonto(r.montoOriginal, r.moneda) + (tasa > 0 ? " = " + pesos.format(r.monto) : " · sin tasa de cambio");
         if (!(tasa > 0)) mensaje("rapido-mensaje", "No hay tasa de cambio guardada. Conéctate a internet o anótalo con el botón + y escribe la tasa.", true);
       });
     }
@@ -12311,7 +12334,7 @@
       desc.addEventListener("input", function () { r.descripcion = desc.value; });
       var monto = el("input", "asis-monto"); monto.value = pesos.format(r.monto); monto.inputMode = "numeric"; monto.setAttribute("aria-label", "Valor");
       monto.addEventListener("change", function () { var v = leerValor(monto.value); if (v > 0) r.monto = v; monto.value = pesos.format(r.monto); });
-      var tipo = el("button", "chip " + r.tipo, r.tipo === "ingreso" ? "Ingreso" : "Gasto"); tipo.type = "button";
+      var tipo = el("button", "chip " + r.tipo, r.tipo === "ingreso" ? "Ingreso" : "Gasto", true); tipo.type = "button";
       tipo.addEventListener("click", function () { r.tipo = r.tipo === "ingreso" ? "gasto" : "ingreso"; r.categoria = r.tipo === "ingreso" ? "Otros ingresos" : "Otros gastos"; pintarAsistente(); });
       var sel = el("select", "asis-cat"); sel.setAttribute("aria-label", "Categoría");
       var nombres = datos.categorias.filter(function (c) { return c.tipo === r.tipo; }).map(function (c) { return c.nombre; });
@@ -12333,7 +12356,7 @@
     var b = $("asis-guardar");
     b.hidden = !asisItems.length;
     b.disabled = !n;
-    b.textContent = "Guardar " + n + (n === 1 ? " registro" : " registros");
+    marcarInterfaz(b).textContent = "Guardar " + n + (n === 1 ? " registro" : " registros");
   }
   $("asis-guardar").addEventListener("click", function () {
     var elegidos = asisItems.filter(function (r) { return r.ok && r.elegido; });
@@ -12468,13 +12491,13 @@
   }
   function abrirCodigo(email) {
     codigoDe = { email: email, tipo: "signup" };
-    $("codigo-texto").textContent = "Te enviamos un correo a " + email + ". Si trae un código de números, escríbelo aquí. Si trae un botón o enlace, tócalo desde este mismo celular. Revisa también Spam.";
+    marcarInterfaz($("codigo-texto")).textContent = "Te enviamos un correo a " + email + ". Si trae un código de números, escríbelo aquí. Si trae un botón o enlace, tócalo desde este mismo celular. Revisa también Spam.";
     $("codigo-valor").value = ""; mensaje("codigo-mensaje", "");
     verAuth("form-codigo"); $("codigo-valor").focus(); pintarEnfriamiento();
   }
   function abrirRecuperar(email) {
     codigoDe = { email: email, tipo: "recovery" };
-    $("recuperar-texto").textContent = "Si " + email + " tiene cuenta, te enviamos un correo. Si trae un código de números, escríbelo aquí y elige tu contraseña nueva; si trae un enlace, tócalo desde este mismo celular. Revisa también Spam.";
+    marcarInterfaz($("recuperar-texto")).textContent = "Si " + email + " tiene cuenta, te enviamos un correo. Si trae un código de números, escríbelo aquí y elige tu contraseña nueva; si trae un enlace, tócalo desde este mismo celular. Revisa también Spam.";
     ["recuperar-codigo", "recuperar-clave", "recuperar-clave-2"].forEach(function (id) { $(id).value = ""; });
     mensaje("recuperar-mensaje", "");
     verAuth("form-recuperar"); $("recuperar-codigo").focus(); pintarEnfriamiento();
@@ -12775,8 +12798,8 @@
           [$("btn-apk"), $("perfil-apk")].forEach(function (a) { a.href = enlaceDescarga(mejor.apk); });
         }
         [$("btn-apk"), $("perfil-apk")].forEach(function (a) {
-          a.querySelector("strong").textContent = a.id === "btn-apk" ? "APK Android" + (hayNueva ? " · versión " + mejor.d.versionName : "") : hayNueva ? "Descargar la versión nueva (" + mejor.d.versionName + ")" : "Descargar la app para Android";
-          if (a.id === "btn-apk") a.querySelector("small").textContent = hayNueva ? "Hay versión nueva: toca para descargarla" : "Descarga la versión más nueva de NOVA";
+          marcarInterfaz(a.querySelector("strong")).textContent = a.id === "btn-apk" ? "APK Android" + (hayNueva ? " · versión " + mejor.d.versionName : "") : hayNueva ? "Descargar la versión nueva (" + mejor.d.versionName + ")" : "Descargar la app para Android";
+          if (a.id === "btn-apk") marcarInterfaz(a.querySelector("small")).textContent = hayNueva ? "Hay versión nueva: toca para descargarla" : "Descarga la versión más nueva de NOVA";
           a.classList.toggle("hay-nueva", hayNueva);
         });
         aviso.hidden = !hayNueva;
@@ -12981,12 +13004,12 @@
   function pintarVersionLocal() {
     var v = versionLocal && versionLocal.versionName;
     var etiqueta = $("apk-app-version");
-    etiqueta.textContent = v ? "Tienes la versión " + v + " de NOVA." : "";
+    marcarInterfaz(etiqueta).textContent = v ? "Tienes la versión " + v + " de NOVA." : "";
     if (enApp) leerMetaWeb().then(function (meta) {
-      etiqueta.textContent = (v ? "Tienes la versión " + v + " de NOVA." : "") +
+      marcarInterfaz(etiqueta).textContent = (v ? "Tienes la versión " + v + " de NOVA." : "") +
         (meta && typeof meta.sha === "string" ? " Contenido web: " + meta.sha.slice(0, 7) + "." : "");
     }).catch(function () { /* La versión de la APK ya aparece en Ajustes. */ });
-    $("actualizar-estado").textContent = v ? "Tienes la versión " + v + ". Toca para ver si hay una nueva." : "Mira si hay una versión nueva de NOVA";
+    marcarInterfaz($("actualizar-estado")).textContent = v ? "Tienes la versión " + v + ". Toca para ver si hay una nueva." : "Mira si hay una versión nueva de NOVA";
   }
   function accionBuscarActualizacion(boton) {
     boton.disabled = true; var texto = boton.textContent;
@@ -13157,11 +13180,11 @@
   function pintarEnfriamiento() {
     var seg = segundosEspera(), crear = document.querySelector("#form-auth [data-accion=registrar]"), re = $("btn-reenviar");
     crear.disabled = re.disabled = seg > 0;
-    crear.textContent = seg > 0 ? "Crear cuenta (" + seg + " s)" : "Crear cuenta";
-    re.textContent = seg > 0 ? "Reenviar el correo de verificación (" + seg + " s)" : "Reenviar el correo de verificación";
+    marcarInterfaz(crear).textContent = seg > 0 ? "Crear cuenta (" + seg + " s)" : "Crear cuenta";
+    marcarInterfaz(re).textContent = seg > 0 ? "Reenviar el correo de verificación (" + seg + " s)" : "Reenviar el correo de verificación";
     ["codigo-reenviar", "recuperar-reenviar"].forEach(function (id) {
       $(id).disabled = seg > 0;
-      $(id).textContent = seg > 0 ? "Reenviar el código (" + seg + " s)" : "Reenviar el código";
+      marcarInterfaz($(id)).textContent = seg > 0 ? "Reenviar el código (" + seg + " s)" : "Reenviar el código";
     });
     if (seg <= 0 && enfriarReloj) { clearInterval(enfriarReloj); enfriarReloj = null; }
   }
@@ -13422,7 +13445,7 @@
     }
   }
 
-  function pintarEstadoPin() { revisarHuella(); $("ajuste-bloqueo").hidden = !leerPin(); $("pin2-estado").textContent = leerPin2() ? "Activado: ese PIN abre NOVA con los valores ocultos" : "Un segundo PIN que abre NOVA con los valores ocultos"; $("pin-estado").textContent = leerPin() ? "Activado: se pide al abrir NOVA" : "Pide un PIN cada vez que abres NOVA"; }
+  function pintarEstadoPin() { revisarHuella(); $("ajuste-bloqueo").hidden = !leerPin(); marcarInterfaz($("pin2-estado")).textContent = leerPin2() ? "Activado: ese PIN abre NOVA con los valores ocultos" : "Un segundo PIN que abre NOVA con los valores ocultos"; marcarInterfaz($("pin-estado")).textContent = leerPin() ? "Activado: se pide al abrir NOVA" : "Pide un PIN cada vez que abres NOVA"; }
   function abrirBloqueo(modo) {
     pinModo = modo; pinPrimero = "";
     bloqueoHuella = modo === "abrir" ? { fuente: fuente, intentado: false } : null;
@@ -13462,8 +13485,8 @@
   function confirmarPin() {
     var pin = $("bloqueo-pin").value.replace(/\D/g, "");
     if (pin.length < 4) return mensaje("bloqueo-mensaje", "Escribe de 4 a 6 números.", true);
-    if (pinModo === "crear") { pinPrimero = pin; pinModo = "repetir"; $("bloqueo-titulo").textContent = "Repite el PIN"; $("bloqueo-pin").value = ""; return; }
-    if (pinModo === "crear2") { pinPrimero = pin; pinModo = "repetir2"; $("bloqueo-titulo").textContent = "Repite el PIN discreto"; $("bloqueo-pin").value = ""; return; }
+    if (pinModo === "crear") { pinPrimero = pin; pinModo = "repetir"; marcarInterfaz($("bloqueo-titulo")).textContent = "Repite el PIN"; $("bloqueo-pin").value = ""; return; }
+    if (pinModo === "crear2") { pinPrimero = pin; pinModo = "repetir2"; marcarInterfaz($("bloqueo-titulo")).textContent = "Repite el PIN discreto"; $("bloqueo-pin").value = ""; return; }
     if (pinModo === "repetir2") {
       if (pin !== pinPrimero) { abrirBloqueo("crear2"); return mensaje("bloqueo-mensaje", "No coinciden. Empieza de nuevo.", true); }
       return hashPin(pin).then(function (hp) {
@@ -13499,14 +13522,14 @@
   $("bloqueo-pin").addEventListener("keydown", function (e) { if (e.key === "Enter") confirmarPin(); });
   $("bloqueo-cancelar").addEventListener("click", cerrarBloqueo);
   $("bloqueo-olvide").addEventListener("click", function () {
-    if (!confirm("Para quitar el PIN tienes que cerrar sesión y volver a entrar con tu correo. Tus datos no se borran. ¿Seguimos?")) return;
+    if (!confirm(traducirInterfaz("Para quitar el PIN tienes que cerrar sesión y volver a entrar con tu correo. Tus datos no se borran. ¿Seguimos?"))) return;
     quitarHuellaConPin();
     try { localStorage.removeItem(PIN_CLAVE); } catch (e) { /* nada */ }
     cerrarBloqueo(); pintarEstadoPin(); $("btn-salir").click();
   });
   $("btn-pin").addEventListener("click", function () { abrirBloqueo(leerPin() ? "quitar" : "crear"); });
   $("btn-pin2").addEventListener("click", function () {
-    if (leerPin2()) { if (confirm("¿Quitar el PIN discreto?")) { try { localStorage.removeItem(PIN2_CLAVE); } catch (e) { /* nada */ } pintarEstadoPin(); toast("PIN discreto quitado"); } return; }
+    if (leerPin2()) { if (confirm(traducirInterfaz("¿Quitar el PIN discreto?"))) { try { localStorage.removeItem(PIN2_CLAVE); } catch (e) { /* nada */ } pintarEstadoPin(); toast("PIN discreto quitado"); } return; }
     if (!leerPin()) return toast("Primero activa el PIN principal");
     abrirBloqueo("crear2");
   });
@@ -13566,7 +13589,7 @@
     if (!nuevos.length && !cifrado) return mensaje(idMensaje, "No había nada nuevo: todos esos movimientos ya están en NOVA.");
     var accion = nuevos.length === 1 ? "Solo se agregará 1 movimiento faltante"
       : "Solo se agregarán " + nuevos.length + " movimientos faltantes";
-    if (!confirm(resumen + accion + " a tu espacio actual. ¿Continuar?")) return;
+    if (!confirm(traducirInterfaz(resumen + accion + " a tu espacio actual. ¿Continuar?"))) return;
     if (!nuevos.length) return mensaje(idMensaje, "El respaldo no trae movimientos nuevos.");
     var cuentas = Array.isArray(copia.cuentas) ? copia.cuentas : [];
     var categorias = Array.isArray(copia.categorias) ? copia.categorias : [];
@@ -13619,7 +13642,7 @@
   function abrirClaveRespaldo(archivo) {
     limpiarClaveRespaldo();
     solicitudRespaldo = { archivo: archivo, origen: fuente, activos: datos };
-    $("respaldo-titulo").textContent = archivo ? "Restaurar respaldo cifrado" : "Crear respaldo cifrado";
+    marcarInterfaz($("respaldo-titulo")).textContent = archivo ? "Restaurar respaldo cifrado" : "Crear respaldo cifrado";
     $("respaldo-clave").minLength = archivo ? 0 : 8;
     $("respaldo-confirmacion").hidden = !!archivo;
     $("respaldo-repetir").disabled = !!archivo;
@@ -13704,7 +13727,7 @@
     if (origen === fuente) pintarEstadoPapelera();
     return guardado;
   }
-  function pintarEstadoPapelera() { var n = leerPapelera().length; $("papelera-estado").textContent = n ? n + (n === 1 ? " elemento" : " elementos") + " · se guardan 30 días" : "Recupera lo que borraste en los últimos 30 días"; }
+  function pintarEstadoPapelera() { var n = leerPapelera().length; marcarInterfaz($("papelera-estado")).textContent = n ? n + (n === 1 ? " elemento" : " elementos") + " · se guardan 30 días" : "Recupera lo que borraste en los últimos 30 días"; }
   function recuperarDePapelera(e) {
     var origen = fuente;
     var restaurar = function () {
@@ -13771,7 +13794,7 @@
     var ul = $("lista-papelera"); ul.replaceChildren();
     var l = leerPapelera();
     $("papelera-vaciar").disabled = !l.length;
-    if (!l.length) ul.append(el("li", "vacio", "La papelera está vacía."));
+    if (!l.length) ul.append(el("li", "vacio", "La papelera está vacía.", true));
     l.forEach(function (e) {
       var li = el("li", "mov papelera-fila"), txt = el("div", "mov-texto");
       var f = e.fila, aporte = e.tabla === "metas_aportes", movimiento = e.tabla === "movimientos";
@@ -13779,14 +13802,14 @@
       var titulo = movimiento ? f.descripcion : aporte ? (meta ? meta.nombre : "Aporte a una meta") : f.nombre;
       var tipo = movimiento ? (f.tipo === "ingreso" ? "Ingreso" : "Gasto") : aporte ? "Aporte" : "Meta";
       var valor = movimiento || aporte ? dineroEn(num(f.monto), monedaDe(f.espacio_id)) : dinero(num(f.objetivo));
-      txt.append(el("strong", null, titulo), el("small", null, tipo + " · borrado el " + fechaCorta.format(new Date(e.borrado)) + (ocultos ? "" : " · " + valor)));
+      txt.append(el("strong", null, titulo), el("small", null, tipo + " · borrado el " + fechaCorta.format(new Date(e.borrado)) + (ocultos ? "" : " · " + valor), true));
       var acciones = el("div", "mov-acciones");
       var rec = botonHabito("Restaurar", function () {
         rec.disabled = true;
         recuperarDePapelera(e).then(pintarPapelera).catch(function (err) { rec.disabled = false; toast("No se pudo restaurar: " + err.message); });
       });
       var del = botonHabito("Borrar para siempre", function () {
-        if (restauracionesEnCurso.has(e.id) || !confirm("¿Borrar «" + titulo + "» para siempre?")) return;
+        if (restauracionesEnCurso.has(e.id) || !confirm(traducirInterfaz("¿Borrar «" + titulo + "» para siempre?"))) return;
         if (!quitarDePapelera(e.id)) return toast("No se pudo quitar de la papelera");
         if (f.foto_ruta && fuente.fotos) fuente.fotos.borrar(f.foto_ruta);
         pintarPapelera();
@@ -13798,7 +13821,7 @@
   }
   $("btn-papelera").addEventListener("click", function () { pintarPapelera(); abrirCapa("pantalla-papelera"); });
   $("papelera-vaciar").addEventListener("click", function () {
-    if (restauracionesEnCurso.size || borradosEnCurso.size || !confirm("¿Vaciar toda la papelera de este teléfono?")) return;
+    if (restauracionesEnCurso.size || borradosEnCurso.size || !confirm(traducirInterfaz("¿Vaciar toda la papelera de este teléfono?"))) return;
     if (!guardarPapelera(fuente, [])) return toast("No se pudo vaciar la papelera");
     pintarEstadoPapelera(); pintarPapelera();
   });
@@ -13814,7 +13837,7 @@
       var existentes = {}; datos.movimientos.forEach(function (m) { existentes[claveMov(m)] = true; });
       var nuevas = r.filas.filter(function (x) { return !existentes[claveMov(x)]; });
       if (!nuevas.length) return mensaje("respaldo-mensaje", "No había nada nuevo: esos movimientos ya están en NOVA.");
-      if (!confirm("Se van a agregar " + nuevas.length + " movimientos" + (r.errores.length ? " (" + r.errores.length + " filas no se entendieron y se saltan)" : "") + ". No se borra nada. ¿Seguimos?")) return;
+      if (!confirm(traducirInterfaz("Se van a agregar " + nuevas.length + " movimientos" + (r.errores.length ? " (" + r.errores.length + " filas no se entendieron y se saltan)" : "") + ". No se borra nada. ¿Seguimos?"))) return;
       var cuenta = datos.cuentas[0].id;
       var catDe = function (nombre, tipo) {
         var n = A.sinTildes(nombre || ""), l = datos.categorias.filter(function (c) { return c.tipo === tipo; });
@@ -13858,7 +13881,7 @@
   function mostrarPasoTutorial() {
     var p = PASOS_TUTORIAL[pasoTutorial];
     $("tutorial-titulo").textContent = p[0]; $("tutorial-texto").textContent = p[1];
-    $("tutorial-siguiente").textContent = pasoTutorial === PASOS_TUTORIAL.length - 1 ? "¡Empezar!" : "Siguiente";
+    marcarInterfaz($("tutorial-siguiente")).textContent = pasoTutorial === PASOS_TUTORIAL.length - 1 ? "¡Empezar!" : "Siguiente";
     $("tutorial-saltar").hidden = pasoTutorial === PASOS_TUTORIAL.length - 1;
     if (Idioma) Idioma.traducirNodo($("tutorial"));
   }
@@ -13895,11 +13918,11 @@
     var ul = $("lista-pruebas"); ul.replaceChildren(); resultadoPruebas = "";
     var P = (window.Capacitor && window.Capacitor.Plugins) || {};
     function fila(nombre) {
-      var li = el("li", "consejo"), ic = el("span", "consejo-icono", "⏳"), d = el("div"), t = el("strong", null, nombre), s = el("small", null, "Probando…");
+      var li = el("li", "consejo"), ic = el("span", "consejo-icono", "⏳"), d = el("div"), t = el("strong", null, nombre), s = el("small", null, "Probando…", true);
       d.append(t, s); li.append(ic, d); ul.append(li);
       return function (ok, detalle) { ic.textContent = ok === null ? "➖" : ok ? "✅" : "❌"; s.textContent = detalle; resultadoPruebas += (ok === null ? "-" : ok ? "OK" : "FALLA") + " · " + nombre + ": " + detalle + "\n"; };
     }
-    if (!fuente || fuente.demo) { ul.append(el("li", "vacio", "Entra con tu cuenta (no el modo demostración) para ejecutar las pruebas.")); return Promise.resolve(); }
+    if (!fuente || fuente.demo) { ul.append(el("li", "vacio", "Entra con tu cuenta (no el modo demostración) para ejecutar las pruebas.", true)); return Promise.resolve(); }
     var versionTxt = (window.__novaVersion || ""), ent = enApp ? "app Android" : "navegador";
     var info = fila("Dónde estás probando"); info(null, ent + (versionTxt ? " · versión " + versionTxt : ""));
     var f1 = fila("Foto: subir, ver y quitar una foto de prueba");
@@ -13950,7 +13973,7 @@
         if (!perm || perm.display !== "granted") throw new Error("falta el permiso de notificaciones (actívalo en los ajustes de Android)");
         return N.registerActionTypes({ types: [{ id: "PRUEBA", actions: [{ id: "uno", title: "Botón 1" }, { id: "dos", title: "Botón 2" }] }] });
       }).then(function () {
-        return N.schedule({ notifications: [{ id: 700000900, title: "🧪 Prueba de teclas rápidas", body: "Baja esta notificación y toca «Botón 1» o «Botón 2».", actionTypeId: "PRUEBA", schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true } }] });
+        return N.schedule({ notifications: [{ id: 700000900, title: traducirInterfaz("🧪 Prueba de teclas rápidas"), body: traducirInterfaz("Baja esta notificación y toca «Botón 1» o «Botón 2»."), actionTypeId: "PRUEBA", schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true } }] });
       }).then(function () { f5(true, "en 5 segundos llega una notificación: bájala y toca un botón. Si NOVA se abre y dice «Botón tocado», funciona"); });
     }).catch(function (e) { f5(false, String((e && e.message) || e)); })
     // 6) Actualizaciones
@@ -13995,7 +14018,7 @@
 
   $("btn-salir").addEventListener("click", function () {
     var n = fuente.pendientes ? fuente.pendientes() : 0;
-    if (n > 0 && !confirm("Tienes " + n + (n === 1 ? " cambio" : " cambios") + " guardados sin internet que todavía no se envían. Si cierras sesión ahora se pierden. ¿Cerrar sesión de todos modos?")) return;
+    if (n > 0 && !confirm(traducirInterfaz("Tienes " + n + (n === 1 ? " cambio" : " cambios") + " guardados sin internet que todavía no se envían. Si cierras sesión ahora se pierden. ¿Cerrar sesión de todos modos?"))) return;
     reiniciarEventos();
     var vieja = fuente;
     limpiarSesionDueno();
