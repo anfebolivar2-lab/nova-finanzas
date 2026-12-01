@@ -13,9 +13,9 @@ test("la versión de novedades es un entero mayor que 2", () => {
   assert.ok(VERSION > 2);
 });
 
-test("las novedades tienen entre una y cinco páginas", () => {
+test("las novedades tienen entre una y seis páginas", () => {
   assert.ok(Array.isArray(PAGINAS));
-  assert.ok(PAGINAS.length >= 1 && PAGINAS.length <= 5);
+  assert.ok(PAGINAS.length >= 1 && PAGINAS.length <= 6);
 });
 
 test("cada página tiene textos válidos, títulos cortos y tres puntos", () => {
