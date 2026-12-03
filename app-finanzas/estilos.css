@@ -1715,3 +1715,7 @@ html.sencillo #hoja-mas .opcion-ia { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #hoja-acciones-rapidas .hoja, #hoja-filtros .hoja, #hoja-mover-movimiento .hoja { animation: none; }
 }
+
+.menu-fila-extra { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 12px 62px; }
+.menu-fila-extra button { min-height: 44px; padding: 8px 14px; border-radius: 14px; font: inherit; font-weight: 600; cursor: pointer; }
+.menu-fila-extra .nota { flex-basis: 100%; margin: 0; }

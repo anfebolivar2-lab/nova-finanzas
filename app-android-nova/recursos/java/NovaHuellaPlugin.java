@@ -1,5 +1,8 @@
 package co.novafinanzas.app;
 
+import android.content.pm.PackageManager;
+import android.os.Build;
+
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
@@ -45,6 +48,24 @@ public class NovaHuellaPlugin extends Plugin {
         resultado.put("disponible", disponible);
         resultado.put("motivo", motivo);
         call.resolve(resultado);
+    }
+
+    // Para revisar qué trae el celular: sensores declarados y qué responde Android para cada tipo.
+    @PluginMethod
+    public void diagnostico(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            r.put("android", Build.VERSION.SDK_INT);
+            r.put("sensorHuella", pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT));
+            r.put("sensorCara", Build.VERSION.SDK_INT >= 29 && pm.hasSystemFeature("android.hardware.biometrics.face"));
+            BiometricManager m = BiometricManager.from(getContext());
+            r.put("fuerte", m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG));
+            r.put("debil", m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK));
+        } catch (Exception | LinkageError e) {
+            r.put("error", true);
+        }
+        call.resolve(r);
     }
 
     @PluginMethod
