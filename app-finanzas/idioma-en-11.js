@@ -2,6 +2,7 @@
   "use strict";
   if (!Idioma) return;
   Idioma.agregar("en", {
+    "Tu celular no deja usar la huella ni la cara en apps. NOVA te pedirá el bloqueo de tu celular (PIN, patrón o clave).": "Your phone doesn’t allow fingerprint or face in apps. NOVA will ask for your phone’s lock (PIN, pattern or password).",
     "Revisar huella y cara": "Check fingerprint and face",
     "Probar ahora": "Test now",
     "Pon tu dedo o mira la pantalla…": "Place your finger or look at the screen…",
