@@ -1191,6 +1191,12 @@
     <label for="reg-fecha">Fecha</label>
     <input id="reg-fecha" type="date" required>
     <button type="button" id="reg-qr" class="boton-borde" hidden>Escanear QR de factura</button>
+    <button type="button" id="reg-foto" class="boton-borde" style="min-height: 44px" data-traducir>📷 Tomar foto del recibo</button>
+    <input type="file" id="reg-foto-archivo" accept="image/*" capture="environment" hidden aria-label="Foto del recibo" data-traducir>
+    <div id="reg-foto-vista" hidden>
+      <img alt="" style="max-width: 64px; max-height: 64px; vertical-align: middle">
+      <button type="button" id="reg-foto-quitar" class="mini" style="min-height: 44px" data-traducir>✕ Quitar foto</button>
+    </div>
     <div id="reg-bloque-viajes" class="formulario" hidden>
       <label for="reg-viajes">¿Cuántos viajes fueron? (opcional)</label>
       <input id="reg-viajes" inputmode="numeric" maxlength="4" placeholder="Ej. 6">
@@ -2299,6 +2305,7 @@
 <script src="idioma-en-6.js"></script>
 <script src="idioma-en-7.js"></script>
 <script src="idioma-en-8.js"></script>
+<script src="idioma-en-9.js"></script>
 <script src="idioma-pt.js"></script>
 <script src="idioma-pt-2.js"></script>
 <script src="idioma-pt-4.js"></script>
@@ -2306,6 +2313,7 @@
 <script src="idioma-pt-6.js"></script>
 <script src="idioma-pt-7.js"></script>
 <script src="idioma-pt-8.js"></script>
+<script src="idioma-pt-9.js"></script>
 <script src="idioma-fr.js"></script>
 <script src="idioma-fr-2.js"></script>
 <script src="idioma-fr-4.js"></script>
@@ -2313,6 +2321,7 @@
 <script src="idioma-fr-6.js"></script>
 <script src="idioma-fr-7.js"></script>
 <script src="idioma-fr-8.js"></script>
+<script src="idioma-fr-9.js"></script>
 <script src="bienvenida.js"></script>
 <script src="app.js"></script>
 </body>

@@ -210,8 +210,8 @@
     t.textContent = "";
     t.insertAdjacentHTML("afterbegin", NOVI);
     var col = el("div", "toast-texto");
-    if (detalle == null && valor == null) col.append(el("strong", "toast-titulo solo", titulo));
-    else { col.append(el("span", "toast-titulo", titulo)); col.append(el("strong", "toast-detalle", detalle || "")); }
+    if (detalle == null && valor == null) col.append(el("strong", "toast-titulo solo", titulo, true));
+    else { col.append(el("span", "toast-titulo", titulo, true)); col.append(el("strong", "toast-detalle", detalle || "")); }
     t.append(col);
     if (valor != null) t.append(el("span", "toast-valor", valor));
     // Los detalles del movimiento son datos de la persona.
@@ -6425,7 +6425,10 @@
     var foco = pilaFocos.pop();
     if (id) $(id).hidden = true;
     if (id === "hoja-mover-movimiento") moverMovimiento = null;
-    if (id === "pantalla-registro") cerrarQrFactura();
+    if (id === "pantalla-registro") {
+      cerrarQrFactura();
+      limpiarFotoRegistro();
+    }
     if (id === "hoja-filtros") $("btn-filtros").setAttribute("aria-expanded", "false");
     if (id === "hoja-acciones-rapidas") $("btn-mas").setAttribute("aria-expanded", "false");
     if (id === "hoja-respaldo") limpiarClaveRespaldo();
@@ -6514,12 +6517,15 @@
     if (o.movimiento && !puedeCambiarMovimiento(o.movimiento)) return toast(avisoSoloAutor);
     if (o.recurrente && enEspacioAjeno()) return toast(avisoSoloDuena);
     cerrarQrFactura();
+    limpiarFotoRegistro();
     var m = o.movimiento || o.repetir;
     var categoriaId = m ? m.categoria_id : o.categoriaId;
     var usaMontoOriginal = m && m.moneda && m.moneda !== monedaBase() && num(m.monto_original) > 0;
     var monedaRepetida = o.repetir && usaMontoOriginal && num(m.tasa) > 0;
     reg = {
       editar: o.movimiento || null,
+      fotoPendiente: null,
+      tipoElegido: !!(m || o.tipo || o.recurrente || o.tandaActiva),
       via: o.repetir ? "rapido" : "manual",
       tipo: m ? m.tipo : o.tipo || "gasto",
       expr: m ? textoMonto((o.repetir ? monedaRepetida : usaMontoOriginal) ? num(m.monto_original) : num(m.monto)) : (o.expr || ""),
@@ -6979,6 +6985,78 @@
     $("reg-categoria").focus();
   });
 
+  function rellenarDatosRecibo(monto, descripcion) {
+    if (monto > 0) {
+      reg.expr = textoMonto(monto);
+      reg.copManual = null;
+      $("teclado").hidden = true;
+    }
+    if (descripcion && !$("reg-desc").value.trim()) {
+      $("reg-desc").value = descripcion.slice(0, 120);
+      pintarSugerencias();
+    }
+    pintarRegistro();
+  }
+
+  var urlFotoRegistro = null;
+  function limpiarFotoRegistro() {
+    if (reg) reg.fotoPendiente = null;
+    if (urlFotoRegistro) URL.revokeObjectURL(urlFotoRegistro);
+    urlFotoRegistro = null;
+    $("reg-foto-vista").hidden = true;
+    $("reg-foto-vista").querySelector("img").removeAttribute("src");
+    $("reg-foto-archivo").value = "";
+    $("reg-foto").disabled = false;
+  }
+
+  $("reg-foto").addEventListener("click", function () {
+    if (!$("reg-guardar").disabled) $("reg-foto-archivo").click();
+  });
+  $("reg-foto-quitar").addEventListener("click", function () {
+    if ($("reg-guardar").disabled) return;
+    limpiarFotoRegistro();
+    mensaje("reg-mensaje", "");
+    $("reg-foto").focus();
+  });
+  $("reg-foto-archivo").addEventListener("change", function () {
+    var archivo = this.files && this.files[0];
+    this.value = "";
+    if (!archivo || $("pantalla-registro").hidden || $("reg-guardar").disabled) return;
+    limpiarFotoRegistro();
+    var registro = reg, vista = $("reg-foto-vista"), leyendo = true;
+    registro.fotoPendiente = archivo;
+    urlFotoRegistro = URL.createObjectURL(archivo);
+    vista.querySelector("img").src = urlFotoRegistro;
+    vista.hidden = false;
+    $("reg-foto").disabled = true;
+    function fotoVigente() { return reg === registro && registro.fotoPendiente === archivo; }
+    function avisar(texto, error) {
+      if (leyendo && fotoVigente() && !$("reg-guardar").disabled) mensaje("reg-mensaje", texto, error);
+    }
+    function lecturaFallida() {
+      avisar("No pude leer el valor; escríbelo tú. La foto sí quedará guardada.", true);
+    }
+    avisar("Leyendo el recibo…");
+    interpretarFoto(archivo, avisar).then(function (x) {
+      if (!fotoVigente() || $("reg-guardar").disabled) return;
+      var r = x && x.r;
+      if (!r || !(r.monto > 0)) return lecturaFallida();
+      if (!reg.tipoElegido && reg.categoriaId == null && !reg.dividido && (r.tipo === "gasto" || r.tipo === "ingreso")) {
+        reg.tipo = r.tipo;
+      }
+      if (reg.categoriaId == null && !reg.dividido) {
+        var c = buscarCategoriaPorNombre(r.categoria, reg.tipo);
+        if (c) reg.categoriaId = c.id;
+      }
+      var monto = !reg.expr || /^0+(,0*)?$/.test(reg.expr) ? r.monto : null;
+      rellenarDatosRecibo(monto, r.descripcion);
+      avisar(x.aviso);
+    }).catch(lecturaFallida).finally(function () {
+      leyendo = false;
+      if (fotoVigente()) $("reg-foto").disabled = false;
+    });
+  });
+
   var escaneoFactura = null;
   function detenerQrFactura() {
     var escaneo = escaneoFactura;
@@ -7034,12 +7112,8 @@
         var factura = codigos.map(function (c) { return NovaFacturaQr.leerFacturaQr(c.rawValue); }).find(Boolean);
         cerrarQrFactura();
         if (!factura) return mensaje("reg-mensaje", "Ese QR no trae el valor de la factura. Escríbelo tú.", true);
-        reg.expr = textoMonto(factura.total);
-        reg.copManual = null;
         if (factura.fecha) $("reg-fecha").value = factura.fecha;
-        if (factura.numero && !$("reg-desc").value.trim()) $("reg-desc").value = ("Factura " + factura.numero).slice(0, 120);
-        $("teclado").hidden = true;
-        pintarRegistro();
+        rellenarDatosRecibo(factura.total, factura.numero ? "Factura " + factura.numero : "");
         toast("Leí la factura: " + dineroConDecimales(factura.total) + ". Revisa y guarda.");
       } catch (e) {
         if (escaneoFactura !== escaneo || !dialogo.open) return;
@@ -7050,7 +7124,13 @@
       }
     }, 300);
   });
-  document.querySelectorAll("#reg-tipo button").forEach(function (b) { b.addEventListener("click", function () { reg.tipo = b.dataset.tipo; pintarRegistro(); }); });
+  document.querySelectorAll("#reg-tipo button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      reg.tipo = b.dataset.tipo;
+      reg.tipoElegido = true;
+      pintarRegistro();
+    });
+  });
   llenarTiposDeducibles($("reg-deducible"));
   $("reg-deducible").addEventListener("change", function () {
     reg.etiquetas = A.etiquetasDeducible(reg.etiquetas, this.value);
@@ -7113,9 +7193,12 @@
     $(p[0]).addEventListener("click", function () { var b = $(p[1]); b.hidden = !b.hidden; pintarRegistro(); if (!b.hidden) { var f = b.querySelector("select, textarea"); if (f) f.focus(); } });
   });
 
+  function buscarCategoriaPorNombre(nombre, tipo) {
+    return datos.categorias.find(function (x) { return x.nombre === nombre && x.tipo === tipo; });
+  }
   // Busca (o crea) la categoría "Otros gastos"/"Otros ingresos" cuando no se eligió ninguna.
   function categoriaPorNombre(nombre, tipo, icono) {
-    var c = datos.categorias.find(function (x) { return x.nombre === nombre && x.tipo === tipo; });
+    var c = buscarCategoriaPorNombre(nombre, tipo);
     if (c) return Promise.resolve(c);
     if (enEspacioAjeno()) return Promise.resolve(datos.categorias.find(function (x) {
       return x.tipo === tipo && /^otros/i.test(x.nombre);
@@ -7154,6 +7237,7 @@
       : categoriaPorNombre(reg.tipo === "ingreso" ? "Otros ingresos" : "Otros gastos", reg.tipo);
     var registro = reg, editar = reg.editar, otro = $("reg-otro").checked, docId = reg.documentoId;
     var uso = usoActivoEventos(), origen = fuente, espacio = espacioId, lista = datos.movimientos;
+    var foto = registro.fotoPendiente, espacioRegistro = espacioActual();
     conCategoria.then(function (c) {
       var fila = {
         cuenta_id: Number($("reg-cuenta").value) || datos.cuentas[0].id, categoria_id: c.id, tipo: reg.tipo,
@@ -7194,6 +7278,7 @@
         });
       });
     }).then(function (r) {
+      if (foto) adjuntarFotoRegistro(foto, r.m, origen, espacio, espacioRegistro);
       if (!editar && r.m) registrarEventoDe(uso, "anotar", registro.via);
       if (r.partes && (fuente !== origen || espacioId !== espacio)) return;
       ordenarMovimientos();
@@ -7580,7 +7665,10 @@
   function nombreDeDuena(e) { return nombresDelEspacio(e)[e.user_id] || traducirInterfaz("Quien creó el espacio"); }
   var avisoSoloDuena = "Solo quien creó el espacio puede cambiar esto.";
   var avisoSoloAutor = "Solo quien lo anotó (o quien creó el espacio) puede cambiarlo.";
-  function puedeCambiarMovimiento(m) { return !enEspacioAjeno() || m.anotado_por === fuente.id; }
+  function puedeCambiarMovimiento(m, espacio, origen) {
+    if (!origen) { origen = fuente; espacio = espacioActual(); }
+    return Esp.esDueno(espacio, origen && origen.id) || m.anotado_por === origen.id;
+  }
 
   function filasEnEspacio(tabla, id) {
     var filas = (todosLosDatos()[tabla] || []).filter(function (f) { return f.espacio_id === id; });
@@ -11398,6 +11486,30 @@
       img.src = url;
     });
   }
+  function guardarFotoDe(archivo, m, origen, tabla, clave) {
+    var vieja = m.foto_ruta;
+    return achicarFoto(archivo).then(function (blob) { return origen.fotos.subir(blob, clave + "-" + m.id); })
+      .then(function (ruta) {
+        return origen.actualizar(tabla, m.id, { foto_ruta: ruta }).then(function (n) {
+          Object.assign(m, n);
+          return vieja && vieja !== ruta ? origen.fotos.borrar(vieja) : null;
+        }, function (error) {
+          return origen.fotos.borrar(ruta).then(function () { throw error; });
+        });
+      });
+  }
+  function adjuntarFotoRegistro(archivo, m, origen, espacio, espacioRegistro) {
+    return Promise.resolve().then(function () {
+      if (!m) return toast("Programado sin foto. Podrás agregarla cuando se cree el movimiento.");
+      if (!puedeCambiarMovimiento(m, espacioRegistro, origen)) return toast(avisoSoloAutor);
+      if (!origen.fotos || !(m.id > 0)) throw new Error();
+      return guardarFotoDe(archivo, m, origen, "movimientos", "mov").then(function () {
+        if (fuente === origen && espacioId === espacio && detalleId === m.id && !$("pantalla-detalle").hidden) pintarDetalle();
+      });
+    }).catch(function () {
+      toast("Guardado, pero no se pudo subir la foto; agrégala luego desde el movimiento", null, null, null, false, true);
+    });
+  }
   // Foto de una fila (recibo de un movimiento, documento de una deuda o foto de una meta).
   // opc: { tabla, titulo, clave, nombre(fila), repintar() }
   function pintarFotoDe(m, opc) {
@@ -11429,9 +11541,7 @@
       var f = archivo.files && archivo.files[0]; archivo.value = "";
       if (!f) return;
       agregar.disabled = true; pintarMensaje(aviso, "Guardando la foto…");
-      var vieja = m.foto_ruta;
-      achicarFoto(f).then(function (blob) { return fuente.fotos.subir(blob, opc.clave + "-" + m.id); })
-        .then(function (ruta) { return fuente.actualizar(opc.tabla, m.id, { foto_ruta: ruta }).then(function (n) { Object.assign(m, n); return vieja ? fuente.fotos.borrar(vieja) : null; }); })
+      guardarFotoDe(f, m, fuente, opc.tabla, opc.clave)
         .then(function () { toast("¡Foto guardada!", opc.nombre(m)); vivo = false; opc.repintar(); })
         .catch(function (err) { pintarMensaje(aviso, "No se pudo guardar la foto: " + err.message, true); })
         .finally(function () { agregar.disabled = false; });
