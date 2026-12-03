@@ -13783,7 +13783,7 @@
   var plugHuella = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NovaHuella;
   var huellaDisponible = false, consultaHuella = null, verificandoHuella = false;
   var bloqueoHuella = null;
-  var motivoHuella = "", huellaConsultada = false, errorHuella = "", soloBloqueoHuella = false;
+  var motivoHuella = "", huellaConsultada = false, errorHuella = "", soloBloqueoHuella = false, activarHuellaTrasPin = false;
   var HUELLA_PIN_CLAVE = "nova-huella-pin";
   function puedeOfrecerHuella() {
     return !!plugHuella && typeof NovaHerramientas.puedeOfrecerHuella === "function" &&
@@ -13811,7 +13811,7 @@
     estado.hidden = !texto;
     $("ajuste-huella-herr").hidden = $("ajuste-huella-fila").hidden;
     $("ajuste-huella-probar").disabled = verificandoHuella || !huellaDisponible;
-    $("ajuste-huella").disabled = !puedeOfrecerHuella() || verificandoHuella;
+    $("ajuste-huella").disabled = !(plugHuella && huellaDisponible) || verificandoHuella;
     $("ajuste-huella").checked = activo;
     $("ajuste-huella-pin").hidden = !!leerPin();
     $("bloqueo-huella").hidden = !(bloqueoHuella && activo && puedeOfrecerHuella());
@@ -13853,7 +13853,7 @@
     verificandoHuella = true;
     pintarHuella();
     return Promise.resolve().then(function () {
-      return plugHuella.verificar({ titulo: titulo, subtitulo: subtitulo, conBloqueo: true });
+      return plugHuella.verificar({ titulo: titulo, subtitulo: subtitulo, conBloqueo: soloBloqueoHuella });
     }).then(function (r) { errorHuella = ""; return !!(r && r.ok === true); })
       .catch(function (err) {
         var codigo = err && err.code;
@@ -13911,25 +13911,37 @@
   $("ajuste-huella-fila").addEventListener("click", function () {
     if ($("ajuste-huella").disabled && !verificandoHuella) revisarHuella();
   });
+  function activarHuellaAhora(origen, pin) {
+    var clave = claveComodidad("huella");
+    verificarHuella("Activa la huella o la cara", "Confirma para abrir NOVA con tu huella o tu cara.").then(function (ok) {
+      if (ok && fuente === origen && leerPin() === pin) {
+        var referencia = leerLocal(HUELLA_PIN_CLAVE, null) || idLocal();
+        if (guardarLocal(HUELLA_PIN_CLAVE, referencia) && guardarLocal(clave, referencia)) {
+          registrarEvento("ajuste", "huella_on");
+          toast("¡Listo!", "Abrirás NOVA con tu huella o tu cara. Si no funcionan, usa tu PIN.");
+        }
+        pintarHuella();
+      }
+    });
+  }
   $("ajuste-huella").addEventListener("change", function () {
     var origen = fuente, pin = leerPin(), activar = this.checked;
     pintarHuella();
-    if (!origen || origen.demo || !puedeOfrecerHuella() || verificandoHuella) return;
+    if (!origen || origen.demo || !plugHuella || !huellaDisponible || verificandoHuella) return;
     var clave = claveComodidad("huella");
     if (!activar) {
       if (guardarLocal(clave, null)) registrarEvento("ajuste", "huella_off");
       pintarHuella();
       return;
     }
-    verificarHuella("Activa la huella o la cara", "Confirma para abrir NOVA con tu huella o tu cara.").then(function (ok) {
-      if (ok && fuente === origen && leerPin() === pin) {
-        var referencia = leerLocal(HUELLA_PIN_CLAVE, null) || idLocal();
-        if (guardarLocal(HUELLA_PIN_CLAVE, referencia) && guardarLocal(clave, referencia)) {
-          registrarEvento("ajuste", "huella_on");
-        }
-        pintarHuella();
-      }
-    });
+    if (!pin) {
+      // Sin PIN no hay plan B si la huella o la cara fallan: se crea ahora y luego se activa.
+      activarHuellaTrasPin = true;
+      abrirBloqueo("crear");
+      marcarInterfaz($("bloqueo-titulo")).textContent = "Crea un PIN de 4 a 6 números por si la huella o la cara no funcionan";
+      return;
+    }
+    activarHuellaAhora(origen, pin);
   });
   document.addEventListener("visibilitychange", function () { if (!document.hidden) revisarHuella(); });
 
@@ -13995,7 +14007,7 @@
     }
     if (pinModo === "repetir") {
       if (pin !== pinPrimero) { abrirBloqueo("crear"); return mensaje("bloqueo-mensaje", "No coinciden. Empieza de nuevo.", true); }
-      return hashPin(pin).then(function (hp) { if (pinModo !== "repetir") return; try { localStorage.setItem(PIN_CLAVE, hp); } catch (e) { /* nada */ } cerrarBloqueo(); pintarEstadoPin(); toast("¡PIN activado!", "Se pedirá al abrir NOVA"); });
+      return hashPin(pin).then(function (hp) { if (pinModo !== "repetir") return; try { localStorage.setItem(PIN_CLAVE, hp); } catch (e) { /* nada */ } var seguirConHuella = activarHuellaTrasPin; activarHuellaTrasPin = false; cerrarBloqueo(); pintarEstadoPin(); toast("¡PIN activado!", "Se pedirá al abrir NOVA"); if (seguirConHuella && fuente && huellaDisponible) setTimeout(function () { activarHuellaAhora(fuente, leerPin()); }, 600); });
     }
     var modo = pinModo;
     hashPin(pin).then(function (hp) {
@@ -14017,7 +14029,7 @@
   function bloquearSiHayPin() { if (leerPin() && fuente) abrirBloqueo("abrir"); }
   $("bloqueo-ok").addEventListener("click", confirmarPin);
   $("bloqueo-pin").addEventListener("keydown", function (e) { if (e.key === "Enter") confirmarPin(); });
-  $("bloqueo-cancelar").addEventListener("click", cerrarBloqueo);
+  $("bloqueo-cancelar").addEventListener("click", function () { activarHuellaTrasPin = false; cerrarBloqueo(); });
   $("bloqueo-olvide").addEventListener("click", function () {
     if (!confirm(traducirInterfaz("Para quitar el PIN tienes que cerrar sesión y volver a entrar con tu correo. Tus datos no se borran. ¿Seguimos?"))) return;
     quitarHuellaConPin();
