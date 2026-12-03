@@ -13808,6 +13808,8 @@
     } else if (errorHuella) texto = errorHuella;
     estado.textContent = texto;
     estado.hidden = !texto;
+    $("ajuste-huella-herr").hidden = $("ajuste-huella-fila").hidden;
+    $("ajuste-huella-probar").disabled = verificandoHuella || !huellaDisponible;
     $("ajuste-huella").disabled = !puedeOfrecerHuella() || verificandoHuella;
     $("ajuste-huella").checked = activo;
     $("ajuste-huella-pin").hidden = !!leerPin();
@@ -13873,6 +13875,35 @@
     });
   }
   $("bloqueo-huella").addEventListener("click", desbloquearConHuella);
+  function textoCodigoHuella(c) {
+    return c === 0 ? "lista para usar" : c === 11 ? "sin ninguna registrada en el celular" : c === 12 ? "el celular no la trae" :
+      c === 1 ? "el lector no está listo" : c === 15 ? "falta una actualización de seguridad" : "no disponible (código " + c + ")";
+  }
+  $("ajuste-huella-revisar").addEventListener("click", function () {
+    var out = $("ajuste-huella-diag");
+    out.hidden = false; out.textContent = "Revisando tu celular…";
+    revisarHuella();
+    Promise.resolve().then(function () { return plugHuella.diagnostico(); }).then(function (d) {
+      var lineas = [];
+      lineas.push("Huella: " + (d.sensorHuella ? "el celular tiene lector" : "no se detectó lector") + ".");
+      lineas.push("Cara: " + (d.sensorCara ? "el celular tiene reconocimiento facial" : "no se detectó reconocimiento facial seguro (algunos celulares lo usan igual)") + ".");
+      lineas.push("Estado para NOVA: " + textoCodigoHuella(d.debil) + ".");
+      if (d.debil === 0) lineas.push("Todo listo: enciende el interruptor y toca «Probar ahora».");
+      else if (d.debil === 11) lineas.push("Registra tu huella o tu cara en los Ajustes del celular (Seguridad) y vuelve.");
+      out.textContent = "";
+      lineas.forEach(function (l) { out.append(el("div", "", l, true)); });
+    }).catch(function () {
+      out.textContent = "Para ver el detalle instala la última versión de la app NOVA (descárgala desde Configuración → Buscar actualización).";
+    });
+  });
+  $("ajuste-huella-probar").addEventListener("click", function () {
+    var out = $("ajuste-huella-diag");
+    if (verificandoHuella || !huellaDisponible) return;
+    out.hidden = false; out.textContent = "Pon tu dedo o mira la pantalla…";
+    verificarHuella(traducirInterfaz("Prueba de NOVA"), traducirInterfaz("Usa tu huella o tu cara.")).then(function (ok) {
+      out.textContent = ok ? "¡Funciona! Tu huella o tu cara abren NOVA." : (errorHuella || "No se confirmó. Inténtalo otra vez.");
+    });
+  });
   // Si el interruptor está apagado, tocar la fila vuelve a revisar el celular y explica por qué.
   $("ajuste-huella-fila").addEventListener("click", function () {
     if ($("ajuste-huella").disabled && !verificandoHuella) revisarHuella();

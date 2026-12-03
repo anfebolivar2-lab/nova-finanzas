@@ -8,6 +8,8 @@ for (const idioma of ["en", "pt", "fr"]) require("./idioma-" + idioma + ".js");
 for (const idioma of ["en", "pt", "fr"]) require("./idioma-" + idioma + "-2.js");
 for (const idioma of ["en", "pt", "fr"]) require("./idioma-" + idioma + "-8.js");
 for (const idioma of ["en", "pt", "fr"]) require("./idioma-" + idioma + "-9.js");
+for (const idioma of ["en", "pt", "fr"]) require("./idioma-" + idioma + "-10.js");
+for (const idioma of ["en", "pt", "fr"]) require("./idioma-" + idioma + "-11.js");
 
 test("detecta variantes regionales y usa español como respaldo", () => {
   const entradas = { "pt-BR": "pt", "fr-CA": "fr", "en-US": "en", de: "es" };
