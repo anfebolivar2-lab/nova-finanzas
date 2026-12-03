@@ -235,6 +235,14 @@
         cambios = Object.assign({}, cambios);
         delete cambios.anotado_por;
         delete cambios.user_id;
+        if (tabla === "movimientos" && fila && Object.prototype.hasOwnProperty.call(cambios, "espacio_id") &&
+            (fila.espacio_id == null ? null : fila.espacio_id) !== cambios.espacio_id) {
+          var destino = espacio(cambios.espacio_id);
+          if (fila.transferencia || (cambios.espacio_id != null && !destino) || !esDueno(destino, uid()) ||
+              esCompartido(e, miembros(), uid()) || esCompartido(destino, miembros(), uid())) {
+            return Promise.reject(new Error("No se puede mover este movimiento a otro espacio."));
+          }
+        }
         if (!esDueno(e, uid())) {
           if (tabla === "metas_aportes") return Promise.reject(new Error(soloDueno));
           delete cambios.espacio_id;

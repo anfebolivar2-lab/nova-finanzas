@@ -248,14 +248,20 @@
       <div id="encuesta-nube-inicio" class="widgets" aria-live="polite"></div>
       <p id="saludo" class="saludo"></p>
       <article class="tarjeta saldo">
-        <button type="button" class="saldo-titulo">Balance disponible <span aria-hidden="true">›</span></button>
+        <div class="saldo-cabecera">
+          <button type="button" class="saldo-titulo">Balance disponible <span aria-hidden="true">›</span></button>
+          <div id="saldo-anillo" role="img" aria-label="Balance disponible">
+            <div class="saldo-anillo-circulo" aria-hidden="true"><strong id="saldo-anillo-valor"></strong></div>
+            <small aria-hidden="true" data-traducir>Disponible</small>
+          </div>
+        </div>
         <strong id="saldo-total" class="saldo-valor"></strong>
         <p id="saldo-arrastre" data-traducir class="nota" hidden></p>
         <button type="button" id="saldo-cuentas" class="pildora pildora-boton" aria-label="Cuadrar el saldo de tus cuentas">
           <span>Saldo en cuentas</span><strong id="saldo-cuentas-valor"></strong>
         </button>
-        <div class="saldo-disponible"><span>Disponible</span><span id="saldo-pct"></span></div>
-        <div class="barra clara"><span id="saldo-barra"></span></div>
+        <div class="saldo-disponible" hidden><span>Disponible</span><span id="saldo-pct"></span></div>
+        <div class="barra clara" hidden><span id="saldo-barra"></span></div>
         <div class="saldo-partes">
           <div><small><span class="saldo-icono ingresos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 7-8m-5 0h5v5"/></svg></span>Ingresos</small><strong id="saldo-ingresos"></strong></div>
           <div><small><span class="saldo-icono gastos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6 6 4-4 7 8m-5 0h5v-5"/></svg></span>Gastos</small><strong id="saldo-gastos"></strong></div>
@@ -506,6 +512,10 @@
         <p id="compras-mensaje" class="mensaje" role="status"></p>
       </article>
       <div class="seccion-cabecera"><h2>Metas de ahorro</h2></div>
+      <div class="segmentado dos metas-estados" role="group" aria-label="Metas">
+        <button type="button" data-metas-estado="activas" aria-pressed="true" data-traducir>Activas</button>
+        <button type="button" data-metas-estado="completadas" aria-pressed="false" data-traducir>Completadas</button>
+      </div>
       <ul id="lista-metas" class="lista-metas"></ul>
       <form id="form-meta" class="tarjeta formulario">
         <h2 class="titulo-tarjeta">Nueva meta</h2>
@@ -643,7 +653,6 @@
     <!-- BUSCAR -->
     <section class="vista" data-vista="buscar" hidden>
       <div class="seccion-cabecera"><h1 class="titulo-vista sr">Buscar</h1><button type="button" class="icono-btn btn-calendario" data-calendario="buscar" aria-label="Ver calendario día por día"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></div>
-      <div class="inf-barra"><span>Descargar informe</span><span class="inf-iconos"><button type="button" class="inf-ico" data-informe="pdf" data-ctx="buscar" aria-label="Descargar informe en PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#e5483d"/><path d="M14 2v5h5" fill="#f2a29c"/><text x="12" y="17" text-anchor="middle" font-size="6.2" font-weight="800" fill="#fff" font-family="Arial,sans-serif">PDF</text></svg></button><button type="button" class="inf-ico" data-informe="excel" data-ctx="buscar" aria-label="Descargar informe en Excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#1f9d55"/><path d="M14 2v5h5" fill="#8fd1ac"/><text x="12" y="17" text-anchor="middle" font-size="6.2" font-weight="800" fill="#fff" font-family="Arial,sans-serif">XLS</text></svg></button></span></div>
       <input id="buscar-texto" aria-label="Buscar movimientos por nombre, categoría, nota o etiqueta" type="search" placeholder="Buscar por nombre, categoría, nota o etiqueta" autocomplete="off">
       <div class="fila-filtros">
         <div class="segmentado" role="radiogroup" aria-label="Tipo" id="buscar-tipo">
@@ -651,29 +660,12 @@
           <button type="button" role="radio" data-tipo="gasto">Gastos</button>
           <button type="button" role="radio" data-tipo="ingreso">Ingresos</button>
         </div>
-        <button type="button" id="btn-filtros" aria-expanded="false">Filtros</button>
+        <button type="button" id="btn-filtros" aria-haspopup="dialog" aria-controls="hoja-filtros" aria-expanded="false">Filtros</button>
       </div>
-      <div id="filtros" class="tarjeta formulario" hidden>
-        <div class="dos-col">
-          <div class="formulario"><label for="filtro-desde">Desde</label><input id="filtro-desde" type="date"></div>
-          <div class="formulario"><label for="filtro-hasta">Hasta</label><input id="filtro-hasta" type="date"></div>
-        </div>
-        <label for="filtro-categoria">Categoría</label>
-        <select id="filtro-categoria"></select>
-        <label for="filtro-cuenta">Cuenta</label>
-        <select id="filtro-cuenta"></select>
-        <div id="filtros-montos" class="dos-col">
-          <div class="formulario"><label for="filtro-monto-min">Monto mínimo</label><input id="filtro-monto-min" type="number" inputmode="decimal" min="0" step="any"></div>
-          <div class="formulario"><label for="filtro-monto-max">Monto máximo</label><input id="filtro-monto-max" type="number" inputmode="decimal" min="0" step="any"></div>
-        </div>
-        <label for="filtro-etiqueta">Etiqueta</label>
-        <select id="filtro-etiqueta"></select>
-        <label for="filtro-estado">Estado</label>
-        <select id="filtro-estado"><option value="">Todos</option><option value="pagado">Pagado</option><option value="pendiente">Pendiente</option></select>
-        <button type="button" id="btn-limpiar-filtros">Limpiar filtros</button>
-      </div>
+      <div id="filtros-activos" class="filtros-chips"></div>
       <div class="buscar-resumen">
-        <span id="buscar-resumen"></span>
+        <span id="buscar-resumen" aria-live="polite"></span>
+        <div class="inf-barra"><span>Descargar informe</span><span class="inf-iconos"><button type="button" class="inf-ico" data-informe="pdf" data-ctx="buscar" aria-label="Descargar informe en PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#e5483d"/><path d="M14 2v5h5" fill="#f2a29c"/><text x="12" y="17" text-anchor="middle" font-size="6.2" font-weight="800" fill="#fff" font-family="Arial,sans-serif">PDF</text></svg></button><button type="button" class="inf-ico" data-informe="excel" data-ctx="buscar" aria-label="Descargar informe en Excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#1f9d55"/><path d="M14 2v5h5" fill="#8fd1ac"/><text x="12" y="17" text-anchor="middle" font-size="6.2" font-weight="800" fill="#fff" font-family="Arial,sans-serif">XLS</text></svg></button></span></div>
         <label for="buscar-orden" class="sr">Ordenar</label>
         <select id="buscar-orden">
           <option value="recientes">Recientes</option>
@@ -1039,7 +1031,7 @@
     </section>
   </main>
 
-  <button type="button" id="btn-mas" class="fab" aria-label="Agregar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button type="button" id="btn-mas" class="fab" aria-label="Agregar" aria-haspopup="dialog" aria-controls="hoja-acciones-rapidas" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 
   <nav class="nav-inferior" aria-label="Secciones">
     <button type="button" aria-label="Inicio" title="Inicio" data-ir="inicio"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span class="sr">Inicio</span></button>
@@ -1050,7 +1042,83 @@
   </nav>
 </div>
 
+<!-- Filtros de movimientos -->
+<div id="hoja-filtros" class="hoja-fondo" hidden>
+  <div class="hoja alta" role="dialog" aria-modal="true" aria-labelledby="hoja-filtros-titulo">
+    <h2 id="hoja-filtros-titulo" tabindex="-1">Filtros</h2>
+    <div id="filtros" class="formulario">
+      <label for="filtro-periodo" data-traducir>Período</label>
+      <select id="filtro-periodo">
+        <option value="">Todos</option><option value="actual" data-traducir>Este período</option>
+        <option value="anterior" data-traducir>Período anterior</option><option value="personalizado" data-traducir>Personalizado</option>
+      </select>
+      <div class="dos-col" id="filtros-fechas" hidden>
+        <div class="formulario"><label for="filtro-desde">Desde</label><input id="filtro-desde" type="date"></div>
+        <div class="formulario"><label for="filtro-hasta">Hasta</label><input id="filtro-hasta" type="date"></div>
+      </div>
+      <select id="filtro-categoria" aria-label="Categoría" hidden></select>
+      <div role="group" aria-label="Categorías">
+        <p class="nota">Categorías</p>
+        <div id="filtros-categorias" class="filtros-chips"></div>
+      </div>
+      <label for="filtro-cuenta">Cuenta</label>
+      <select id="filtro-cuenta"></select>
+      <div id="filtros-montos" class="dos-col">
+        <div class="formulario"><label for="filtro-monto-min">Monto mínimo</label><input id="filtro-monto-min" type="number" inputmode="decimal" min="0" step="any"></div>
+        <div class="formulario"><label for="filtro-monto-max">Monto máximo</label><input id="filtro-monto-max" type="number" inputmode="decimal" min="0" step="any"></div>
+      </div>
+      <label for="filtro-etiqueta">Etiqueta</label>
+      <select id="filtro-etiqueta"></select>
+      <label for="filtro-estado">Estado</label>
+      <select id="filtro-estado"><option value="">Todos</option><option value="pagado">Pagado</option><option value="pendiente">Pendiente</option><option value="planeado" data-traducir>Planeado</option></select>
+      <label for="filtro-recurrente" data-traducir>Recurrentes</label>
+      <select id="filtro-recurrente">
+        <option value="">Todos</option><option value="solo" data-traducir>Solo recurrentes</option>
+        <option value="no" data-traducir>No recurrentes</option>
+      </select>
+      <div class="dos-col">
+        <button type="button" id="btn-limpiar-filtros">Limpiar filtros</button>
+        <button type="button" class="primario" data-cerrar>Listo</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Hoja del botón + -->
+<div id="hoja-acciones-rapidas" class="hoja-fondo" hidden>
+  <div class="hoja" role="dialog" aria-modal="true" aria-labelledby="acciones-rapidas-titulo">
+    <h2 id="acciones-rapidas-titulo" class="sr" tabindex="-1" data-traducir>Registro rápido</h2>
+    <button type="button" class="accion-rapida" data-accion-rapida="gasto">
+      <span aria-hidden="true">↘</span><span><strong>Gasto</strong><small data-traducir>Compras, servicios, etc.</small></span>
+    </button>
+    <button type="button" class="accion-rapida" data-accion-rapida="ingreso">
+      <span aria-hidden="true">↗</span><span><strong>Ingreso</strong><small data-traducir>Salario, ventas, etc.</small></span>
+    </button>
+    <button type="button" class="accion-rapida" data-accion-rapida="comunes">
+      <span aria-hidden="true">⚡</span><span><strong>Registros comunes</strong><small data-traducir>Usa un registro guardado</small></span>
+    </button>
+    <button type="button" class="accion-rapida" id="accion-rapida-pasar" data-accion-rapida="pasar" hidden>
+      <span aria-hidden="true">⇄</span><span><strong data-traducir>Pasar plata entre espacios</strong><small data-traducir>Mueve plata entre tus cuentas</small></span>
+    </button>
+    <button type="button" class="primario" data-accion-rapida="inteligente"><span aria-hidden="true">✦</span> <span data-traducir>Registro inteligente</span></button>
+  </div>
+</div>
+
+<div id="hoja-mover-movimiento" class="hoja-fondo" hidden>
+  <div class="hoja" role="dialog" aria-modal="true" aria-labelledby="mover-movimiento-titulo">
+    <h2 id="mover-movimiento-titulo" tabindex="-1" data-traducir>Pasar a otro espacio</h2>
+    <form id="form-mover-movimiento" class="formulario">
+      <label for="mover-movimiento-destino" data-traducir>Espacio de destino</label>
+      <select id="mover-movimiento-destino" required></select>
+      <p id="mover-movimiento-aviso" class="nota" data-traducir hidden></p>
+      <div class="dos-col">
+        <button type="button" data-cerrar>Cancelar</button>
+        <button type="submit" class="primario" data-traducir>Mover movimiento</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div id="hoja-mas" class="hoja-fondo" hidden>
   <div class="hoja" role="dialog" aria-label="Agregar">
     <button type="button" class="opcion-ia" data-abrir="pantalla-asistente">
@@ -2070,11 +2138,11 @@
     <p class="nota centro">Tu plata por propósitos. Cada espacio tiene su saldo, sus presupuestos, sus programadas, sus análisis y su moneda.</p>
     <div id="hoja-espacios-lista" class="esp-lista"></div>
     <p id="espacios-aviso" class="nota centro" hidden></p>
-    <div class="dos-col">
-      <button type="button" id="btn-espacio-nuevo">+ Crear espacio</button>
-      <button type="button" id="btn-espacio-pasar">⇄ Pasar plata</button>
-    </div>
+    <button type="button" id="btn-espacio-pasar">⇄ Pasar plata</button>
     <p id="comp-ayuda" class="nota">Para compartir con tu pareja o familia, crea un espacio (por ejemplo «Casa») y tócalo para invitar. Principal es solo tuyo.</p>
+    <button type="button" id="btn-espacio-nuevo"><span aria-hidden="true">＋</span> <span data-traducir>Añadir un espacio</span></button>
+    <button type="button" id="btn-espacio-ajustes">Configuración</button>
+    <button type="button" id="btn-espacio-ayuda">Ayuda</button>
   </div>
 </div>
 
@@ -2230,18 +2298,21 @@
 <script src="idioma-en-5.js"></script>
 <script src="idioma-en-6.js"></script>
 <script src="idioma-en-7.js"></script>
+<script src="idioma-en-8.js"></script>
 <script src="idioma-pt.js"></script>
 <script src="idioma-pt-2.js"></script>
 <script src="idioma-pt-4.js"></script>
 <script src="idioma-pt-5.js"></script>
 <script src="idioma-pt-6.js"></script>
 <script src="idioma-pt-7.js"></script>
+<script src="idioma-pt-8.js"></script>
 <script src="idioma-fr.js"></script>
 <script src="idioma-fr-2.js"></script>
 <script src="idioma-fr-4.js"></script>
 <script src="idioma-fr-5.js"></script>
 <script src="idioma-fr-6.js"></script>
 <script src="idioma-fr-7.js"></script>
+<script src="idioma-fr-8.js"></script>
 <script src="bienvenida.js"></script>
 <script src="app.js"></script>
 </body>

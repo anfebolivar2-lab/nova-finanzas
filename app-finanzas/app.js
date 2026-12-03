@@ -520,11 +520,24 @@
   function remapearDatos(mapa, filas, tabla) {
     Object.keys(mapa).forEach(function (temp) {
       var desde = Number(temp), hacia = mapa[temp];
-      var fila = (datos[tabla] || []).find(function (x) { return x.id === desde; });
-      if (fila && filas && filas[temp]) Object.assign(fila, filas[temp]);
-      Object.keys(datos).forEach(function (t) {
-        if (!Array.isArray(datos[t])) return;
-        datos[t].forEach(function (f) { Object.keys(f).forEach(function (k) { if (k !== "id" && /_id$/.test(k) && f[k] === desde) f[k] = hacia; }); });
+      var todo = fuente && fuente.todo ? fuente.todo() : null;
+      (todo && todo !== datos ? [todo, datos] : [datos]).forEach(function (d) {
+        var fila = (d[tabla] || []).find(function (x) { return x.id === desde; });
+        if (fila && filas && filas[temp]) Object.assign(fila, filas[temp]);
+        Object.keys(d).forEach(function (t) {
+          if (!Array.isArray(d[t])) return;
+          d[t].forEach(function (f) { Object.keys(f).forEach(function (k) { if (k !== "id" && /_id$/.test(k) && f[k] === desde) f[k] = hacia; }); });
+        });
+      });
+      [moverMovimiento, ultimoMovimientoMovido].forEach(function (seleccion) {
+        if (!seleccion || seleccion.origen !== fuente) return;
+        if (tabla === "movimientos" && seleccion.id === desde) seleccion.id = hacia;
+        if (tabla === "espacios" && seleccion.espacio === desde) seleccion.espacio = hacia;
+        var campo = tabla === "cuentas" ? "cuenta_id" : tabla === "espacios" ? "espacio_id" : null;
+        if (!campo) return;
+        [seleccion.anterior, seleccion.destino].forEach(function (cambio) {
+          if (cambio && cambio[campo] === desde) cambio[campo] = hacia;
+        });
       });
       if (detalleId === desde) detalleId = hacia;
     });
@@ -847,6 +860,7 @@
     var extra = el("div", "mov-extra");
     if (m.estado === "pendiente") extra.append(el("span", "chip pendiente", "Pendiente", true));
     if (m.programado_id) extra.append(el("span", "chip", "🔁"));
+    if (A.movimientoPlaneado(m)) extra.append(el("span", "chip planeado", "Planeado", true));
     (m.etiquetas || []).forEach(function (e) { extra.append(el("span", "etiqueta-chip", "#" + e)); });
     if (tieneUbicacion(m)) {
       var mapa = el("a", null, "Ver en Google Maps", true);
@@ -876,9 +890,20 @@
     marcarInterfaz(menu).setAttribute("aria-label", "Acciones de " + m.descripcion);
     var editar = botonHabito("Editar", function () { abrirRegistro({ movimiento: m }); });
     marcarInterfaz(editar).setAttribute("aria-label", "Editar " + m.descripcion);
-    var borrar = botonHabito("Borrar", function () { confirmarBorradoMovimiento(m, null, borrar); });
-    marcarInterfaz(borrar).setAttribute("aria-label", "Borrar " + m.descripcion);
-    acciones.append(editar, borrar);
+    var borrar = botonHabito("Eliminar", function () { confirmarBorradoMovimiento(m, null, borrar); });
+    acciones.append(editar);
+    if (destinosDeMovimiento(m).length) {
+      acciones.append(botonHabito("Pasar a otro espacio", function () { abrirMoverMovimiento(m); }));
+    }
+    if (!enEspacioAjeno() && !m.transferencia && num(m.monto) > 0) {
+      var comun = botonHabito("Agregar a registros comunes", function () { guardarMovimientoComun(m, comun); });
+      acciones.append(comun);
+    }
+    var papelera = $("det-borrar").firstElementChild.cloneNode(true);
+    papelera.setAttribute("aria-hidden", "true");
+    borrar.classList.add("mov-eliminar");
+    borrar.prepend(papelera);
+    acciones.append(borrar);
     function mostrarAcciones(visible) {
       acciones.hidden = !visible;
       menu.setAttribute("aria-expanded", String(visible));
@@ -1009,6 +1034,11 @@
     var disponible = base > 0 ? Math.max(0, Math.min(100, (balance / base) * 100)) : 0;
     $("saldo-pct").textContent = Math.round(disponible) + "%";
     $("saldo-barra").style.width = disponible + "%";
+    var anillo = $("saldo-anillo"), porcentaje = Math.round(disponible) + " %";
+    anillo.style.setProperty("--anillo-pct", (ocultos ? 0 : disponible) + "%");
+    anillo.dataset.nivel = ocultos ? "" : disponible <= 10 ? "critico" : disponible <= 25 ? "bajo" : "";
+    anillo.setAttribute("aria-label", ocultos ? traducirInterfaz("Porcentaje disponible oculto") : formatearInterfaz("{0} disponible", [porcentaje]));
+    $("saldo-anillo-valor").textContent = ocultos ? "••" : porcentaje;
     $("saldo-ingresos").textContent = ocultos ? "$ ••••" : "+" + pesos.format(t.ingresos);
     $("saldo-gastos").textContent = ocultos ? "$ ••••" : "−" + pesos.format(t.gastos);
     $("saldo-cuentas-valor").textContent = dinero(saldoTotal());
@@ -1150,12 +1180,7 @@
       var texto = ocultos ? (interpretado.ok ? interpretado.descripcion : "Registro común") : f.texto;
       var usar = el("button", null, "⚡ " + texto); usar.type = "button";
       marcarInterfaz(usar).title = "Guardar ahora: " + texto;
-      usar.addEventListener("click", function () {
-        var r = Parser.interpretar(f.texto);
-        if (!r.ok) { mensaje("rapido-mensaje", r.error, true); return; }
-        usar.disabled = true;
-        guardarRegistro(r, r.categoria, false).finally(function () { usar.disabled = false; });
-      });
+      usar.addEventListener("click", function () { usarRegistroComun(f, usar, "rapido-mensaje"); });
       chip.append(usar);
       cont.append(chip);
     });
@@ -1636,13 +1661,29 @@
     pintarMetas();
   }
 
+  var metasCompletadas = false;
+  document.querySelectorAll("[data-metas-estado]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      metasCompletadas = b.dataset.metasEstado === "completadas";
+      pintarMetas();
+    });
+  });
   function pintarMetas() {
     var ul = $("lista-metas");
     ul.replaceChildren();
-    if (!datos.metas.length) ul.append(el("li", "vacio", "Todavía no tienes metas.", true));
+    document.querySelectorAll("[data-metas-estado]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String((b.dataset.metasEstado === "completadas") === metasCompletadas));
+    });
     datos.metas.forEach(function (m) {
+      if (m.espacio_id != null) m.ahorrado = Esp.totalMeta(m, datos.metas_aportes);
+    });
+    var metas = A.filtrarMetas(datos.metas, metasCompletadas);
+    if (!metas.length) {
+      var vacio = metasCompletadas ? "Aún no has completado ninguna meta" : datos.metas.length ? "No tienes metas activas." : "Todavía no tienes metas.";
+      ul.append(el("li", "vacio", vacio, true));
+    }
+    metas.forEach(function (m) {
       var compartida = m.espacio_id != null;
-      if (compartida) m.ahorrado = Esp.totalMeta(m, datos.metas_aportes);
       var p = Math.min(100, (num(m.ahorrado) / num(m.objetivo)) * 100);
       var li = el("li", "meta");
       var cab = el("div", "meta-cabeza");
@@ -4072,11 +4113,11 @@
 
   // ---------- Buscar ----------
   var filtrosIniciales = { texto: "", tipo: "", categoriaId: null, cuentaId: "", etiqueta: "", estado: "",
-    desde: "", hasta: "", montoMin: "", montoMax: "", orden: "recientes" };
+    categorias: [], periodo: "", recurrente: "", desde: "", hasta: "", montoMin: "", montoMax: "", orden: "recientes" };
   var filtros = Object.assign({}, filtrosIniciales);
   var camposFiltros = {
     etiqueta: "filtro-etiqueta", estado: "filtro-estado", desde: "filtro-desde", hasta: "filtro-hasta",
-    cuentaId: "filtro-cuenta", montoMin: "filtro-monto-min", montoMax: "filtro-monto-max"
+    periodo: "filtro-periodo", recurrente: "filtro-recurrente", cuentaId: "filtro-cuenta", montoMin: "filtro-monto-min", montoMax: "filtro-monto-max"
   };
   function llenarTiposDeducibles(selector) {
     var sinMarca = el("option", null, "Sin marcar", true);
@@ -4242,12 +4283,79 @@
     });
   });
 
-  function filtrosActivos() {
-    return ["categoriaId"].concat(Object.keys(camposFiltros)).filter(function (k) {
-      return filtros[k] !== "" && filtros[k] != null;
-    }).length;
+  function opcionesBusqueda(sinCategorias) {
+    var opciones = Object.assign({}, filtros);
+    if (sinCategorias) {
+      opciones.categoriaId = null;
+      opciones.categorias = [];
+    }
+    if (opciones.periodo === "actual" || opciones.periodo === "anterior") {
+      opciones.rango = A.desplazar(cicloEfectivo(), new Date(), opciones.periodo === "actual" ? 0 : -1);
+      opciones.desde = opciones.hasta = "";
+    }
+    return opciones;
   }
-  function resultadosBusqueda() { return A.filtrarMovimientos(datos.movimientos, filtros, nombreCategoria); }
+  function resultadosBusqueda() { return A.filtrarMovimientos(datos.movimientos, opcionesBusqueda(false), nombreCategoria); }
+
+  function filtrosActivos() { return $("filtros-activos").childElementCount; }
+
+  function pintarFiltrosBusqueda() {
+    $("filtros-fechas").hidden = filtros.periodo !== "personalizado" && !filtros.desde && !filtros.hasta;
+    var categorias = $("filtros-categorias"), activos = $("filtros-activos");
+    var conteos = A.conteosCategorias(A.filtrarMovimientos(datos.movimientos, opcionesBusqueda(true), nombreCategoria));
+    var elegidas = filtros.categoriaId == null ? filtros.categorias : [filtros.categoriaId];
+    var foco = document.activeElement, categoriaEnFoco = categorias.contains(foco) ? foco.dataset.categoria : null;
+    categorias.replaceChildren();
+    activos.replaceChildren();
+    function chipActivo(texto, quitar) {
+      var boton = el("button", null, null, true);
+      boton.type = "button";
+      var etiqueta = el("span", null, texto);
+      etiqueta.setAttribute("data-no-traducir", "");
+      boton.append(etiqueta, el("span", null, " ✕"));
+      boton.lastChild.setAttribute("aria-hidden", "true");
+      boton.setAttribute("aria-label", formatearInterfaz("Quitar filtro {0}", [texto]));
+      boton.addEventListener("click", function () {
+        quitar();
+        pintarBuscar();
+        $("btn-filtros").focus();
+      });
+      activos.append(boton);
+    }
+    datos.categorias.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre); }).forEach(function (c) {
+      var seleccionada = elegidas.indexOf(c.id) >= 0, nombre = nombreCategoriaParaMostrar(c.nombre);
+      function cambiar() {
+        filtros.categoriaId = null;
+        filtros.categorias = seleccionada ? elegidas.filter(function (id) { return id !== c.id; }) : elegidas.concat(c.id);
+      }
+      var b = el("button", null, null, true);
+      b.type = "button";
+      var etiquetaCategoriaChip = el("span", null, nombre + " " + (conteos[c.id] || 0));
+      etiquetaCategoriaChip.setAttribute("data-no-traducir", "");
+      b.append(etiquetaCategoriaChip);
+      b.dataset.categoria = c.id;
+      b.setAttribute("aria-pressed", String(seleccionada));
+      b.addEventListener("click", function () { cambiar(); pintarBuscar(); });
+      categorias.append(b);
+      if (String(c.id) === categoriaEnFoco) b.focus();
+      if (seleccionada) chipActivo(nombre, cambiar);
+    });
+    if (filtros.periodo || filtros.desde || filtros.hasta) {
+      var periodo = $("filtro-periodo").selectedOptions[0];
+      var etiqueta = filtros.periodo ? traducirInterfaz(periodo.textContent) : traducirInterfaz("Personalizado");
+      if (filtros.desde || filtros.hasta) etiqueta += " · " + [filtros.desde, filtros.hasta].filter(Boolean).join(" – ");
+      chipActivo(etiqueta, function () { filtros.periodo = filtros.desde = filtros.hasta = ""; });
+    }
+    ["estado", "recurrente", "cuentaId", "etiqueta", "montoMin", "montoMax"].forEach(function (k) {
+      if (filtros[k] === "" || filtros[k] == null || ocultos && (k === "montoMin" || k === "montoMax")) return;
+      var campo = $(camposFiltros[k]), opcion = campo.selectedOptions && campo.selectedOptions[0];
+      var texto = opcion ? opcion.textContent : formatearInterfaz(k === "montoMin" ? "Monto mínimo {0}" : "Monto máximo {0}", [dinero(num(filtros[k]))]);
+      chipActivo(k === "estado" || k === "recurrente" ? traducirInterfaz(texto) : texto, function () { filtros[k] = ""; });
+    });
+    if (filtros.tipo) chipActivo(traducirInterfaz(filtros.tipo === "gasto" ? "Gastos" : "Ingresos"), function () { filtros.tipo = ""; });
+    var cantidad = filtrosActivos();
+    marcarInterfaz($("btn-filtros")).textContent = cantidad ? "Filtros (" + cantidad + ")" : "Filtros";
+  }
   function sinCategoriaParaLote(m) {
     var c = categoria(m.categoria_id);
     return !m.transferencia && (m.tipo === "gasto" || m.tipo === "ingreso") && (!c || c.tipo !== m.tipo);
@@ -4257,12 +4365,6 @@
     $("btn-categorizar-lote").hidden = !datos.movimientos.some(function (m) { return puedeCambiarMovimiento(m) && sinCategoriaParaLote(m); });
     $("btn-categorizar-lote").disabled = ocultos;
     document.querySelectorAll("#buscar-tipo button").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.tipo === filtros.tipo)); });
-    var selCat = $("filtro-categoria");
-    selCat.replaceChildren(el("option", null, "Todas", true));
-    selCat.firstChild.value = "";
-    datos.categorias.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre); }).forEach(function (c) {
-      var o = el("option", null, c.tipo === "ingreso" ? traducirInterfaz(etiquetaCategoria(c) + " (ingreso)") : etiquetaCategoria(c)); o.value = c.id; o.selected = c.id === filtros.categoriaId; selCat.append(o);
-    });
     var selEt = $("filtro-etiqueta");
     selEt.replaceChildren(el("option", null, "Todas", true));
     selEt.firstChild.value = "";
@@ -4280,8 +4382,7 @@
       $(camposFiltros[k]).value = ocultos && (k === "montoMin" || k === "montoMax") ? "" : filtros[k];
     });
     $("buscar-orden").value = filtros.orden;
-    var activos = filtrosActivos();
-    marcarInterfaz($("btn-filtros")).textContent = activos ? "Filtros (" + activos + ")" : "Filtros";
+    pintarFiltrosBusqueda();
     var r = resultadosBusqueda(), t = A.totales(r);
     marcarInterfaz($("buscar-resumen")).textContent = r.length + (r.length === 1 ? " movimiento" : " movimientos") + " · " + (ocultos ? "$ ••••" : (t.neto < 0 ? "−" : "+") + pesos.format(Math.abs(t.neto)));
     if (filtros.orden === "recientes" || filtros.orden === "antiguos") listaPorDia($("lista-buscar"), r, "No hay movimientos con esa búsqueda.");
@@ -4295,19 +4396,23 @@
   function abrirBusqueda(f) {
     filtros = Object.assign({}, filtrosIniciales, f || {});
     $("buscar-texto").value = filtros.texto;
-    mostrarFiltros(filtrosActivos() > 0);
     ir("buscar");
   }
   $("buscar-texto").addEventListener("input", function (e) { filtros.texto = e.target.value; pintarBuscar(); });
   document.querySelectorAll("#buscar-tipo button").forEach(function (b) { b.addEventListener("click", function () { filtros.tipo = b.dataset.tipo; pintarBuscar(); }); });
   function mostrarFiltros(mostrar) {
-    $("filtros").hidden = !mostrar;
-    $("btn-filtros").setAttribute("aria-expanded", String(mostrar));
+    if (mostrar) {
+      pintarBuscar();
+      abrirCapa("hoja-filtros");
+    } else if (pilaCapas[pilaCapas.length - 1] === "hoja-filtros") cerrarCapa();
   }
-  $("btn-filtros").addEventListener("click", function () { mostrarFiltros($("filtros").hidden); });
-  $("filtro-categoria").addEventListener("change", function (e) { filtros.categoriaId = e.target.value ? Number(e.target.value) : null; pintarBuscar(); });
+  $("btn-filtros").addEventListener("click", function () { mostrarFiltros($("hoja-filtros").hidden); });
   Object.keys(camposFiltros).forEach(function (k) {
-    $(camposFiltros[k]).addEventListener("change", function (e) { filtros[k] = e.target.value; pintarBuscar(); });
+    $(camposFiltros[k]).addEventListener("change", function (e) {
+      filtros[k] = e.target.value;
+      if (k === "periodo" && filtros.periodo !== "personalizado") filtros.desde = filtros.hasta = "";
+      pintarBuscar();
+    });
   });
   $("buscar-orden").addEventListener("change", function (e) { filtros.orden = e.target.value; pintarBuscar(); });
   $("btn-limpiar-filtros").addEventListener("click", function () {
@@ -4575,13 +4680,21 @@
   });
 
   // Registros comunes
+  function usarRegistroComun(f, boton, idMensaje) {
+    if (boton.disabled) return;
+    var r = Parser.interpretar(f.texto);
+    if (!r.ok) return mensaje(idMensaje, r.error, true);
+    boton.disabled = true;
+    guardarRegistro(r, r.categoria, false).finally(function () { boton.disabled = false; });
+  }
+
   function pintarComunes() {
     var ul = $("lista-comunes");
     ul.replaceChildren();
     if (!datos.frecuentes.length) ul.append(el("li", "vacio", "Todavía no tienes registros comunes.", true));
     datos.frecuentes.forEach(function (f) {
       var r = Parser.interpretar(f.texto);
-      var li = el("li", "fila-categoria");
+      var li = el("li", "fila-categoria fila-registro-comun");
       var txt = el("span", "mov-texto");
       txt.append(el("strong", null, f.texto), el("small", null, r.ok ? (r.tipo === "ingreso" ? "Ingreso · " : "Gasto · ") + pesos.format(r.monto) + " · " + nombreCategoriaParaMostrar(r.categoria) : "No tiene un valor claro", true));
       var quitar = el("button", "icono-btn", "✕"); quitar.type = "button"; marcarAtributosInterfaz(quitar).setAttribute("aria-label", "Quitar " + f.texto);
@@ -4602,7 +4715,11 @@
           }
         });
       });
-      li.append(el("span", "mov-icono chico", "⚡"), txt, editarC, quitar);
+      li.append(el("span", "mov-icono chico", "⚡"), txt);
+      var usar = botonHabito("Usar registro", function () { usarRegistroComun(f, usar, "comun-mensaje"); });
+      usar.disabled = !r.ok;
+      li.append(usar);
+      if (!enEspacioAjeno()) li.append(editarC, quitar);
       ul.append(li);
     });
   }
@@ -6274,6 +6391,7 @@
   // Capas (pantallas encima de la app) y hojas. El botón Atrás de Android las cierra.
   var pilaCapas = [];
   var pilaFocos = [];
+  var hojasModales = ["hoja-filtros", "hoja-acciones-rapidas", "hoja-mover-movimiento"];
   function abrirCapa(id) {
     if (recorrido || catInicio) return;
     var c = $(id);
@@ -6286,6 +6404,12 @@
     c.hidden = false;
     document.body.classList.add("con-capa");
     history.pushState({ capa: id }, "");
+    if (hojasModales.indexOf(id) >= 0) {
+      var dialogo = c.querySelector("[aria-labelledby]");
+      $(dialogo.getAttribute("aria-labelledby")).focus({ preventScroll: true });
+      if (id === "hoja-filtros") $("btn-filtros").setAttribute("aria-expanded", "true");
+      if (id === "hoja-acciones-rapidas") $("btn-mas").setAttribute("aria-expanded", "true");
+    }
     if (!c.classList.contains("capa")) return;
     var titulo = $(c.getAttribute("aria-labelledby"));
     titulo.focus({ preventScroll: true });
@@ -6300,7 +6424,10 @@
     var id = pilaCapas.pop();
     var foco = pilaFocos.pop();
     if (id) $(id).hidden = true;
+    if (id === "hoja-mover-movimiento") moverMovimiento = null;
     if (id === "pantalla-registro") cerrarQrFactura();
+    if (id === "hoja-filtros") $("btn-filtros").setAttribute("aria-expanded", "false");
+    if (id === "hoja-acciones-rapidas") $("btn-mas").setAttribute("aria-expanded", "false");
     if (id === "hoja-respaldo") limpiarClaveRespaldo();
     if (id === "pantalla-dueno") {
       cerrarVisitaDueno();
@@ -6313,6 +6440,7 @@
       document.body.classList.remove("con-capa");
       setTimeout(revisarHistoriasAlVolver, 0);
     }
+    if (id === "hoja-mover-movimiento" && (!foco || !foco.isConnected)) foco = $(enVista === "buscar" ? "btn-filtros" : "btn-mas");
     if (foco && foco.isConnected && !foco.closest("[hidden], [inert]")) foco.focus({ preventScroll: true });
   }
   function cerrarCapa() { if (pilaCapas.length) history.back(); }
@@ -6325,6 +6453,19 @@
     e.preventDefault();
     cerrarCapa();
   });
+  document.addEventListener("keydown", function (e) {
+    var id = pilaCapas[pilaCapas.length - 1];
+    if (e.key !== "Tab" || e.defaultPrevented || hojasModales.indexOf(id) < 0) return;
+    var controles = Array.from($(id).querySelectorAll("button, input, select")).filter(function (c) {
+      return !c.disabled && !c.closest("[hidden], [inert]");
+    });
+    if (!controles.length) { e.preventDefault(); return; }
+    var indice = controles.indexOf(document.activeElement);
+    if (indice === -1 || (e.shiftKey ? indice === 0 : indice === controles.length - 1)) {
+      e.preventDefault();
+      controles[e.shiftKey ? controles.length - 1 : 0].focus();
+    }
+  });
   // Cierra la capa de arriba y, cuando el navegador terminó de volver atrás, ejecuta fn.
   function cerrarYLuego(fn) {
     var listo = function () { window.removeEventListener("popstate", listo); setTimeout(fn, 0); };
@@ -6334,7 +6475,21 @@
   function abrirDesdeHoja(fn) {
     if (pilaCapas[pilaCapas.length - 1] === "hoja-mas") cerrarYLuego(fn); else fn();
   }
-  $("btn-mas").addEventListener("click", function () { abrirCapa("hoja-mas"); });
+  $("btn-mas").addEventListener("click", function () {
+    $("accion-rapida-pasar").hidden = compartido(espacioActual()) || !espaciosParaPasar().length;
+    abrirCapa("hoja-acciones-rapidas");
+  });
+  document.querySelectorAll("[data-accion-rapida]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var accion = b.dataset.accionRapida;
+      cerrarYLuego(function () {
+        if (accion === "pasar") abrirPasar();
+        else if (accion === "comunes") ir("ajustes-comunes");
+        else if (accion === "inteligente") abrirCapa("pantalla-asistente");
+        else abrirRegistro({ tipo: accion });
+      });
+    });
+  });
   document.querySelectorAll("[data-abrir]").forEach(function (b) {
     b.addEventListener("click", function () {
       var id = b.dataset.abrir;
@@ -7474,7 +7629,7 @@
         espacioId = id != null && (d.espacios || []).some(function (e) { return e.id === id; }) ? id : null;
         if (anterior !== espacioId) {
           guardarLocal(claveEspacio(), espacioId);
-          desfaseInicio = 0; desfaseAnalisis = 0;
+          desfaseInicio = 0; desfaseAnalisis = 0; metasCompletadas = false;
           reiniciarChat();
         }
         datos = Object.assign(datosVacios(), d);
@@ -7504,17 +7659,26 @@
     var cont = $("hoja-espacios-lista"), todo = todosLosDatos(), s = Esp.saldos(todo);
     cont.replaceChildren();
     var lista = [{ id: null, nombre: "Principal", icono: "principal", moneda: "COP" }].concat(todo.espacios || []);
-    lista.forEach(function (e) {
+    cont.append(el("h3", "esp-grupo", "Mis finanzas", true));
+    lista.forEach(function (e, indice) {
+      if (indice === 1) cont.append(el("h3", "esp-grupo", "Reservas", true));
       var fila = el("div", "esp-fila" + ((e.id == null ? null : e.id) === espacioId ? " activo" : ""));
       var b = el("button", "esp-elegir"); b.type = "button";
       var ic = Esp.ICONOS[e.icono] || Esp.ICONOS.ahorro, cuad = el("span", "esp-cuadro", ic.emoji);
       cuad.style.background = ic.color;
       var txt = el("span", "esp-texto");
-      txt.append(el("strong", null, (compartido(e) ? "👥 " : "") + e.nombre), el("small", null, (e.id == null ? "Día a día" : Mon.info(e.moneda).nombre) + (e.moneda !== "COP" ? " · " + e.moneda : ""), true));
+      var moneda = e.moneda || "COP", bandera = moneda === "COP" ? "" : Mon.banderaDeMoneda(moneda);
+      txt.append(el("strong", null, (compartido(e) ? "👥 " : "") + e.nombre, e.id == null),
+        el("small", null, e.id == null ? "Día a día" : (bandera ? bandera + " " : "") + moneda, e.id == null));
       var propio = Esp.esDueno(e, fuente.id);
       if (!propio) txt.append(el("small", null, traducirInterfaz("de") + " " + nombreDeDuena(e)));
       b.append(cuad, txt, el("span", "esp-saldo", dineroEn(s[e.id == null ? "principal" : e.id] || 0, e.moneda || "COP")));
-      if ((e.id == null ? null : e.id) === espacioId) b.append(el("span", "esp-check", "✓"));
+      if ((e.id == null ? null : e.id) === espacioId) {
+        b.setAttribute("aria-current", "true");
+        var marca = el("span", "esp-check", "✓");
+        marca.setAttribute("aria-hidden", "true");
+        b.append(marca);
+      }
       marcarAtributosInterfaz(b).setAttribute("aria-label", "Ir a " + e.nombre);
       b.addEventListener("click", function () { cerrarCapa(); if ((e.id == null ? null : e.id) !== espacioId) setTimeout(function () { cambiarEspacio(e.id); }, 60); });
       fila.append(b);
@@ -7530,7 +7694,7 @@
     $("espacios-aviso").hidden = !sin;
     marcarInterfaz($("espacios-aviso")).textContent = sin ? "Los espacios todavía no están activados en tu cuenta. Estarán listos con la próxima actualización de la base de datos." : "";
     $("btn-espacio-nuevo").disabled = sin;
-    $("btn-espacio-pasar").hidden = enEspacioAjeno();
+    $("btn-espacio-pasar").hidden = compartido(espacioActual()) || !espaciosParaPasar().length;
     $("btn-espacio-pasar").disabled = sin || !espaciosParaPasar().length;
     $("comp-ayuda").hidden = fuente.demo;
   }
@@ -7541,7 +7705,11 @@
     if (!enEspacioAjeno()) return abrirFormEspacio(null);
     cambiarEspacio(null, false).then(function (cambio) { if (cambio) abrirFormEspacio(null); });
   }));
-  $("btn-espacio-pasar").addEventListener("click", desdeHoja(function () { abrirPasar(); }));
+  $("btn-espacio-pasar").addEventListener("click", function () { cerrarYLuego(abrirPasar); });
+  $("btn-espacio-ajustes").addEventListener("click", function () { cerrarYLuego(function () { ir("ajustes"); }); });
+  $("btn-espacio-ayuda").addEventListener("click", function () {
+    cerrarYLuego(function () { abrirBienvenida("app", null, $("btn-espacio")); });
+  });
 
   // Crear o editar un espacio
   var formEsp = { editar: null, icono: "ahorro", moneda: "COP" };
@@ -7644,6 +7812,7 @@
     $("saldo-cuentas").disabled = ajeno;
     marcarAtributosInterfaz($("saldo-cuentas")).setAttribute("aria-label", ajeno ? "Saldo en cuentas" : "Cuadrar el saldo de tus cuentas");
     $("comp-permisos").hidden = !ajeno;
+    $("form-comun").hidden = ajeno;
   }
 
   function pintarCompartir() {
@@ -7772,7 +7941,139 @@
   }
 
   function espaciosParaPasar() {
-    return (todosLosDatos().espacios || []).filter(function (e) { return !compartido(e); });
+    return (todosLosDatos().espacios || []).filter(function (e) { return Esp.esDueno(e, fuente.id) && !compartido(e); });
+  }
+
+  function idEspacioDe(fila) { return fila.espacio_id == null ? null : fila.espacio_id; }
+
+  function destinosDeMovimiento(m) {
+    var origen = idEspacioDe(m);
+    if (m.transferencia || compartido(espacioPorId(origen)) || !Esp.esDueno(espacioPorId(origen), fuente.id)) return [];
+    var cuentas = todosLosDatos().cuentas;
+    return [null].concat(espaciosParaPasar().map(function (e) { return e.id; })).filter(function (id) {
+      return id !== origen && cuentas.some(function (c) { return idEspacioDe(c) === id; });
+    });
+  }
+
+  var moverMovimiento = null, ultimoMovimientoMovido = null;
+  function abrirMoverMovimiento(m) {
+    if (moverMovimiento) return;
+    var destinos = destinosDeMovimiento(m), selector = $("mover-movimiento-destino");
+    if (!destinos.length) return;
+    selector.replaceChildren();
+    destinos.forEach(function (id) {
+      var opcion = el("option", null, nombreDe(id), id == null);
+      opcion.value = id == null ? "principal" : String(id);
+      selector.append(opcion);
+    });
+    moverMovimiento = { origen: fuente, id: m.id, espacio: idEspacioDe(m) };
+    pintarDestinoMovimiento();
+    abrirCapa("hoja-mover-movimiento");
+    if ($("hoja-mover-movimiento").hidden) moverMovimiento = null;
+  }
+
+  function pintarDestinoMovimiento() {
+    var destino = $("mover-movimiento-destino").value, aviso = $("mover-movimiento-aviso");
+    aviso.hidden = monedaDe(moverMovimiento.espacio) === monedaDe(destino === "principal" ? null : Number(destino));
+    aviso.textContent = aviso.hidden ? "" : "El valor se conserva sin convertir la moneda.";
+  }
+  $("mover-movimiento-destino").addEventListener("change", pintarDestinoMovimiento);
+
+  function actualizarEspacioDeMovimiento(origen, id, cambios) {
+    return origen.actualizar("movimientos", id, cambios).then(function (nuevo) {
+      if (origen !== fuente) return;
+      var todo = todosLosDatos();
+      function reemplazar(lista, incluir) {
+        var indice = lista.findIndex(function (m) { return m.id === id || m.id === nuevo.id; });
+        if (indice < 0) {
+          if (incluir) lista.push(nuevo);
+        } else if (incluir) Object.assign(lista[indice], nuevo);
+        else lista.splice(indice, 1);
+      }
+      if (todo !== datos) reemplazar(todo.movimientos, true);
+      reemplazar(datos.movimientos, idEspacioDe(nuevo) === espacioId);
+      ordenarMovimientos();
+      pintar();
+    });
+  }
+
+  $("form-mover-movimiento").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var seleccion = moverMovimiento, boton = e.currentTarget.querySelector("[type=submit]");
+    if (!seleccion || seleccion.origen !== fuente || boton.disabled) return;
+    var m = todosLosDatos().movimientos.find(function (x) { return x.id === seleccion.id; });
+    var elegido = $("mover-movimiento-destino").value, destino = elegido === "principal" ? null : Number(elegido);
+    if (!m || idEspacioDe(m) !== seleccion.espacio || destinosDeMovimiento(m).indexOf(destino) < 0) {
+      return toast("No se puede mover este movimiento a otro espacio.");
+    }
+    var cuenta = todosLosDatos().cuentas.find(function (c) { return idEspacioDe(c) === destino; });
+    var nombreDestino = destino == null ? traducirInterfaz("Principal") : nombreDe(destino);
+    if (!confirm(formatearInterfaz("¿Mover este movimiento a {0}?", [nombreDestino]))) return;
+    var anterior = { espacio_id: idEspacioDe(m), cuenta_id: m.cuenta_id };
+    var cambios = { espacio_id: destino, cuenta_id: cuenta.id };
+    seleccion.anterior = anterior;
+    seleccion.destino = cambios;
+    boton.disabled = true;
+    ultimoMovimientoMovido = seleccion;
+    actualizarEspacioDeMovimiento(seleccion.origen, m.id, cambios).then(function () {
+      if (seleccion.origen !== fuente) return;
+      if (moverMovimiento === seleccion && pilaCapas[pilaCapas.length - 1] === "hoja-mover-movimiento") cerrarCapa();
+      toast("Movimiento movido", detalleToastDato(nombreDestino), null, {
+        texto: "↩ Deshacer", duracion: 12000, fn: function () {
+          if (seleccion.origen !== fuente) return;
+          var actual = todosLosDatos().movimientos.find(function (x) { return x.id === seleccion.id; });
+          var cuentaAnterior = todosLosDatos().cuentas.some(function (c) { return c.id === anterior.cuenta_id && idEspacioDe(c) === anterior.espacio_id; });
+          if (!actual || idEspacioDe(actual) !== cambios.espacio_id || actual.cuenta_id !== cambios.cuenta_id ||
+              destinosDeMovimiento(actual).indexOf(anterior.espacio_id) < 0 || !cuentaAnterior) {
+            return toast("No se pudo deshacer el cambio de espacio.");
+          }
+          actualizarEspacioDeMovimiento(seleccion.origen, seleccion.id, anterior).then(function () {
+            if (seleccion.origen === fuente) toast("Cambio de espacio deshecho.");
+          }).catch(function () { toast("No se pudo deshacer el cambio de espacio."); });
+        }
+      });
+    }).catch(function () { toast("No se pudo mover el movimiento."); })
+      .finally(function () { boton.disabled = false; });
+  });
+
+  var comunesEnCurso = new Map();
+  function guardarMovimientoComun(m, boton) {
+    if (enEspacioAjeno() || m.transferencia || idEspacioDe(m) !== espacioId || boton.disabled) return;
+    var origen = fuente, id = espacioId, monto = textoMonto(num(m.monto));
+    var prefijo = "$" + monto + " ", descripcion = String(m.descripcion || "").trim();
+    var texto = prefijo + descripcion.slice(0, 120 - prefijo.length);
+    var interpretado = Parser.interpretar(texto);
+    if (m.tipo === "ingreso" && interpretado.tipo !== "ingreso") {
+      texto = ("ingreso " + texto).slice(0, 120);
+      interpretado = Parser.interpretar(texto);
+    }
+    if (!interpretado.ok || interpretado.tipo !== m.tipo) return toast("No se pudo agregar el registro común.");
+    function normalizar(t) { return String(t || "").trim().toLowerCase().replace(/\s+/g, " "); }
+    var clave = String(id) + ":" + normalizar(texto);
+    var enCurso = comunesEnCurso.get(origen);
+    if (!enCurso) { enCurso = new Set(); comunesEnCurso.set(origen, enCurso); }
+    var existe = datos.frecuentes.some(function (f) {
+      if (normalizar(f.texto) === normalizar(texto)) return true;
+      var otro = Parser.interpretar(f.texto);
+      return interpretado.ok && otro.ok && interpretado.tipo === otro.tipo && interpretado.monto === otro.monto &&
+        (normalizar(interpretado.descripcion) === normalizar(otro.descripcion) || normalizar(descripcion) === normalizar(otro.descripcion)) &&
+        !otro.etiquetas.length && !otro.moneda;
+    });
+    if (existe || enCurso.has(clave)) return toast("Ese registro común ya existe.");
+    enCurso.add(clave);
+    boton.disabled = true;
+    origen.crear("frecuentes", { texto: texto }).then(function (f) {
+      if (origen !== fuente) return;
+      if (origen.todo() !== datos) origen.todo().frecuentes.push(f);
+      if (espacioId === id) datos.frecuentes.push(f);
+      toast("Agregado a registros comunes.");
+      pintar();
+    }).catch(function () { toast("No se pudo agregar el registro común."); })
+      .finally(function () {
+        enCurso.delete(clave);
+        if (!enCurso.size) comunesEnCurso.delete(origen);
+        boton.disabled = false;
+      });
   }
 
   // Pasar plata entre espacios: sale de uno como gasto y entra al otro como ingreso, unidos por el mismo código.
@@ -7788,7 +8089,8 @@
   function idDeSelect(sel) { return sel.value === "" ? null : Number(sel.value); }
   function abrirPasar() {
     if (enEspacioAjeno()) return toast(avisoSoloDuena);
-    var desde = compartido(espacioActual()) ? null : espacioId;
+    if (compartido(espacioActual())) return toast("Los espacios compartidos no se usan para pasar plata.");
+    var desde = espacioId;
     var otros = [null].concat(espaciosParaPasar().map(function (e) { return e.id; })).filter(function (id) { return id !== desde; });
     opcionesEspacios($("pasar-desde"), desde);
     opcionesEspacios($("pasar-hacia"), otros[0] === undefined ? null : otros[0]);
@@ -13129,7 +13431,7 @@
       fila: function (tabla, id) { return (datos[tabla] || []).find(function (f) { return f.id === id; }); }, alPerder: function () { espacioId = null; guardarLocal(claveEspacio(), null); } });
     if (fuente.demo) { fuente.iconosCategoria = {}; fuente.retosSemanales = []; fuente.retoNoGastar = { actual: null, historial: [] }; fuente.papelera = []; }
     reiniciarChat();
-    desfaseInicio = 0; desfaseAnalisis = 0;
+    desfaseInicio = 0; desfaseAnalisis = 0; metasCompletadas = false;
     $("aviso-demo").hidden = !fuente.demo;
     $("btn-invitar").hidden = fuente.demo || !idUsuario();
     $("cargando").hidden = false;
