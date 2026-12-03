@@ -13783,6 +13783,7 @@
   var plugHuella = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NovaHuella;
   var huellaDisponible = false, consultaHuella = null, verificandoHuella = false;
   var bloqueoHuella = null;
+  var motivoHuella = "", huellaConsultada = false, errorHuella = "";
   var HUELLA_PIN_CLAVE = "nova-huella-pin";
   function puedeOfrecerHuella() {
     return !!plugHuella && typeof NovaHerramientas.puedeOfrecerHuella === "function" &&
@@ -13795,7 +13796,18 @@
   }
   function pintarHuella() {
     var activo = huellaActiva();
-    $("ajuste-huella-fila").hidden = !huellaDisponible || !fuente || fuente.demo;
+    $("ajuste-huella-fila").hidden = !plugHuella || !fuente || fuente.demo;
+    var estado = $("ajuste-huella-estado"), texto = "";
+    if (plugHuella && !huellaDisponible) {
+      if (!huellaConsultada) texto = "Revisando tu celular…";
+      else if (motivoHuella === "sin_registrar") texto = "Tu celular no tiene huella ni cara registrada. Regístrala en los Ajustes del celular (Seguridad) y vuelve a NOVA.";
+      else if (motivoHuella === "sin_sensor") texto = "Este celular no tiene lector de huella ni de cara que NOVA pueda usar.";
+      else if (motivoHuella === "no_listo") texto = "El lector del celular no está listo ahora. Inténtalo de nuevo en un momento.";
+      else if (motivoHuella === "actualizar") texto = "Tu celular necesita una actualización de seguridad para usar la huella.";
+      else texto = "NOVA no pudo usar la huella de este celular. Revisa que tengas una registrada en los Ajustes del celular.";
+    } else if (errorHuella) texto = errorHuella;
+    estado.textContent = texto;
+    estado.hidden = !texto;
     $("ajuste-huella").disabled = !puedeOfrecerHuella() || verificandoHuella;
     $("ajuste-huella").checked = activo;
     $("ajuste-huella-pin").hidden = !!leerPin();
@@ -13803,6 +13815,14 @@
     $("bloqueo-huella").disabled = verificandoHuella;
   }
   function revisarHuella() {
+    if (!plugHuella) {
+      // Por si el puente del celular se terminó de preparar después de cargar la página.
+      var cap = window.Capacitor;
+      try {
+        plugHuella = (cap && cap.Plugins && cap.Plugins.NovaHuella) ||
+          (cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform() && typeof cap.registerPlugin === "function" ? cap.registerPlugin("NovaHuella") : undefined);
+      } catch (e) { plugHuella = undefined; }
+    }
     pintarHuella();
     if (!plugHuella) return;
     if (!consultaHuella) {
@@ -13810,8 +13830,12 @@
         return plugHuella.disponible();
       }).then(function (r) {
         huellaDisponible = !!(r && r.disponible === true);
+        motivoHuella = huellaDisponible ? "" : String((r && r.motivo) || "otro");
+        huellaConsultada = true;
       }).catch(function () {
         huellaDisponible = false;
+        motivoHuella = "otro";
+        huellaConsultada = true;
       }).finally(function () {
         consultaHuella = null;
         pintarHuella();
@@ -13825,8 +13849,14 @@
     pintarHuella();
     return Promise.resolve().then(function () {
       return plugHuella.verificar({ titulo: titulo, subtitulo: subtitulo });
-    }).then(function (r) { return !!(r && r.ok === true); })
-      .catch(function () { return false; })
+    }).then(function (r) { errorHuella = ""; return !!(r && r.ok === true); })
+      .catch(function (err) {
+        var codigo = err && err.code;
+        errorHuella = codigo === "cancelado" ? "" : codigo === "bloqueado" ? "Demasiados intentos. Usa tu PIN y prueba más tarde."
+          : codigo === "no_disponible" ? "La huella o la cara no están disponibles ahora. Revisa que tengas una registrada en el celular."
+          : "No se pudo verificar la huella. Inténtalo otra vez.";
+        return false;
+      })
       .finally(function () {
         verificandoHuella = false;
         pintarHuella();
@@ -13843,6 +13873,10 @@
     });
   }
   $("bloqueo-huella").addEventListener("click", desbloquearConHuella);
+  // Si el interruptor está apagado, tocar la fila vuelve a revisar el celular y explica por qué.
+  $("ajuste-huella-fila").addEventListener("click", function () {
+    if ($("ajuste-huella").disabled && !verificandoHuella) revisarHuella();
+  });
   $("ajuste-huella").addEventListener("change", function () {
     var origen = fuente, pin = leerPin(), activar = this.checked;
     pintarHuella();

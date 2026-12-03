@@ -20,16 +20,30 @@ public class NovaHuellaPlugin extends Plugin {
             == BiometricManager.BIOMETRIC_SUCCESS;
     }
 
+    private String motivoNoDisponible() {
+        switch (BiometricManager.from(getContext()).canAuthenticate(AUTENTICADORES)) {
+            case BiometricManager.BIOMETRIC_SUCCESS: return "";
+            case BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED: return "sin_registrar";
+            case BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE: return "sin_sensor";
+            case BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE: return "no_listo";
+            case BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED: return "actualizar";
+            default: return "otro";
+        }
+    }
+
     @PluginMethod
     public void disponible(PluginCall call) {
         boolean disponible = false;
+        String motivo = "otro";
         try {
             disponible = puedeAutenticar();
+            motivo = motivoNoDisponible();
         } catch (Exception | LinkageError e) {
             // El PIN sigue disponible.
         }
         JSObject resultado = new JSObject();
         resultado.put("disponible", disponible);
+        resultado.put("motivo", motivo);
         call.resolve(resultado);
     }
 
