@@ -2,6 +2,7 @@
   "use strict";
   if (!Idioma) return;
   Idioma.agregar("fr", {
+    "Tu celular no deja usar la huella ni la cara en apps. NOVA te pedirá el bloqueo de tu celular (PIN, patrón o clave).": "Votre téléphone n’autorise pas l’empreinte ni le visage dans les apps. NOVA demandera le verrouillage de votre téléphone (PIN, schéma ou mot de passe).",
     "Revisar huella y cara": "Vérifier empreinte et visage",
     "Probar ahora": "Tester maintenant",
     "Pon tu dedo o mira la pantalla…": "Posez votre doigt ou regardez l’écran…",

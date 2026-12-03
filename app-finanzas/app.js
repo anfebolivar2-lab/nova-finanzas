@@ -13783,7 +13783,7 @@
   var plugHuella = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NovaHuella;
   var huellaDisponible = false, consultaHuella = null, verificandoHuella = false;
   var bloqueoHuella = null;
-  var motivoHuella = "", huellaConsultada = false, errorHuella = "";
+  var motivoHuella = "", huellaConsultada = false, errorHuella = "", soloBloqueoHuella = false;
   var HUELLA_PIN_CLAVE = "nova-huella-pin";
   function puedeOfrecerHuella() {
     return !!plugHuella && typeof NovaHerramientas.puedeOfrecerHuella === "function" &&
@@ -13806,6 +13806,7 @@
       else if (motivoHuella === "actualizar") texto = "Tu celular necesita una actualización de seguridad para usar la huella.";
       else texto = "NOVA no pudo usar la huella de este celular. Revisa que tengas una registrada en los Ajustes del celular.";
     } else if (errorHuella) texto = errorHuella;
+    else if (plugHuella && soloBloqueoHuella) texto = "Tu celular no deja usar la huella ni la cara en apps. NOVA te pedirá el bloqueo de tu celular (PIN, patrón o clave).";
     estado.textContent = texto;
     estado.hidden = !texto;
     $("ajuste-huella-herr").hidden = $("ajuste-huella-fila").hidden;
@@ -13831,7 +13832,9 @@
       consultaHuella = Promise.resolve().then(function () {
         return plugHuella.disponible();
       }).then(function (r) {
-        huellaDisponible = !!(r && r.disponible === true);
+        // Si la huella o la cara no sirven para apps, el bloqueo del propio celular (PIN, patrón o clave) también vale.
+        soloBloqueoHuella = !!(r && r.disponible !== true && r.bloqueo === true);
+        huellaDisponible = !!(r && (r.disponible === true || r.bloqueo === true));
         motivoHuella = huellaDisponible ? "" : String((r && r.motivo) || "otro");
         huellaConsultada = true;
       }).catch(function () {
@@ -13850,7 +13853,7 @@
     verificandoHuella = true;
     pintarHuella();
     return Promise.resolve().then(function () {
-      return plugHuella.verificar({ titulo: titulo, subtitulo: subtitulo });
+      return plugHuella.verificar({ titulo: titulo, subtitulo: subtitulo, conBloqueo: true });
     }).then(function (r) { errorHuella = ""; return !!(r && r.ok === true); })
       .catch(function (err) {
         var codigo = err && err.code;

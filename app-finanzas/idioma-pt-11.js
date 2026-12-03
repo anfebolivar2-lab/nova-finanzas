@@ -2,6 +2,7 @@
   "use strict";
   if (!Idioma) return;
   Idioma.agregar("pt", {
+    "Tu celular no deja usar la huella ni la cara en apps. NOVA te pedirá el bloqueo de tu celular (PIN, patrón o clave).": "Seu celular não permite digital nem rosto em apps. O NOVA pedirá o bloqueio do seu celular (PIN, padrão ou senha).",
     "Revisar huella y cara": "Verificar digital e rosto",
     "Probar ahora": "Testar agora",
     "Pon tu dedo o mira la pantalla…": "Coloque o dedo ou olhe para a tela…",
