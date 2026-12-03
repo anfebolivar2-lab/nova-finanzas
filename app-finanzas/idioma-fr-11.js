@@ -2,6 +2,10 @@
   "use strict";
   if (!Idioma) return;
   Idioma.agregar("fr", {
+    "Al encenderla te pediremos crear un PIN, por si la huella o la cara no funcionan.": "Quand vous l’activerez, nous vous demanderons de créer un PIN au cas où l’empreinte ou le visage ne fonctionnent pas.",
+    "Crea un PIN de 4 a 6 números por si la huella o la cara no funcionan": "Créez un PIN de 4 à 6 chiffres au cas où l’empreinte ou le visage ne fonctionnent pas",
+    "¡Listo!": "C’est fait !",
+    "Abrirás NOVA con tu huella o tu cara. Si no funcionan, usa tu PIN.": "Vous ouvrirez NOVA avec votre empreinte ou votre visage. S’ils ne fonctionnent pas, utilisez votre PIN.",
     "Tu celular no deja usar la huella ni la cara en apps. NOVA te pedirá el bloqueo de tu celular (PIN, patrón o clave).": "Votre téléphone n’autorise pas l’empreinte ni le visage dans les apps. NOVA demandera le verrouillage de votre téléphone (PIN, schéma ou mot de passe).",
     "Revisar huella y cara": "Vérifier empreinte et visage",
     "Probar ahora": "Tester maintenant",

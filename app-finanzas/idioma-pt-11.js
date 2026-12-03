@@ -2,6 +2,10 @@
   "use strict";
   if (!Idioma) return;
   Idioma.agregar("pt", {
+    "Al encenderla te pediremos crear un PIN, por si la huella o la cara no funcionan.": "Ao ativar, pediremos que você crie um PIN, caso a digital ou o rosto não funcionem.",
+    "Crea un PIN de 4 a 6 números por si la huella o la cara no funcionan": "Crie um PIN de 4 a 6 números caso a digital ou o rosto não funcionem",
+    "¡Listo!": "Pronto!",
+    "Abrirás NOVA con tu huella o tu cara. Si no funcionan, usa tu PIN.": "Você abrirá o NOVA com a digital ou o rosto. Se não funcionarem, use seu PIN.",
     "Tu celular no deja usar la huella ni la cara en apps. NOVA te pedirá el bloqueo de tu celular (PIN, patrón o clave).": "Seu celular não permite digital nem rosto em apps. O NOVA pedirá o bloqueio do seu celular (PIN, padrão ou senha).",
     "Revisar huella y cara": "Verificar digital e rosto",
     "Probar ahora": "Testar agora",

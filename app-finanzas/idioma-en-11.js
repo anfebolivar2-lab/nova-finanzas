@@ -2,6 +2,10 @@
   "use strict";
   if (!Idioma) return;
   Idioma.agregar("en", {
+    "Al encenderla te pediremos crear un PIN, por si la huella o la cara no funcionan.": "When you turn it on, we’ll ask you to create a PIN in case fingerprint or face don’t work.",
+    "Crea un PIN de 4 a 6 números por si la huella o la cara no funcionan": "Create a 4 to 6 digit PIN in case fingerprint or face don’t work",
+    "¡Listo!": "All set!",
+    "Abrirás NOVA con tu huella o tu cara. Si no funcionan, usa tu PIN.": "You’ll open NOVA with your fingerprint or face. If they don’t work, use your PIN.",
     "Tu celular no deja usar la huella ni la cara en apps. NOVA te pedirá el bloqueo de tu celular (PIN, patrón o clave).": "Your phone doesn’t allow fingerprint or face in apps. NOVA will ask for your phone’s lock (PIN, pattern or password).",
     "Revisar huella y cara": "Check fingerprint and face",
     "Probar ahora": "Test now",
