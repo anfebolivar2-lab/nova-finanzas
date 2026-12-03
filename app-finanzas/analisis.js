@@ -520,23 +520,43 @@
 
   function sinTildes(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
 
+  function movimientoPlaneado(m, ahora) {
+    return !!m.programado_id || !!m.fecha && new Date(m.fecha) > (ahora == null ? Date.now() : new Date(ahora));
+  }
+
+  function conteosCategorias(movs) {
+    var conteos = Object.create(null);
+    movs.forEach(function (m) {
+      if (m.categoria_id != null) conteos[m.categoria_id] = (conteos[m.categoria_id] || 0) + 1;
+    });
+    return conteos;
+  }
+
+  function filtrarMetas(metas, completadas) {
+    return metas.filter(function (m) { return (num(m.ahorrado) >= num(m.objetivo)) === completadas; });
+  }
+
   // Busca por descripción, nota, categoría o etiqueta, con filtros opcionales.
   // El nombre de la categoría se puede resolver con el catálogo de la app.
-  function filtrarMovimientos(movs, f, nombreCategoria) {
+  function filtrarMovimientos(movs, f, nombreCategoria, ahora) {
     f = f || {};
     var palabras = sinTildes(f.texto).replace(/#/g, "").split(/\s+/).filter(Boolean);
     var desde = f.desde ? new Date(f.desde + "T00:00:00") : null, hasta = f.hasta ? new Date(f.hasta + "T00:00:00") : null;
     if (hasta) hasta.setDate(hasta.getDate() + 1);
     var minimo = f.montoMin != null && f.montoMin !== "" ? Number(f.montoMin) : -Infinity;
     var maximo = f.montoMax != null && f.montoMax !== "" ? Number(f.montoMax) : Infinity;
+    if (ahora == null) ahora = Date.now();
     var r = movs.filter(function (m) {
       if (f.tipo && m.tipo !== f.tipo) return false;
       if (f.categoriaId != null && m.categoria_id !== f.categoriaId) return false;
+      if (f.categorias && f.categorias.length && f.categorias.indexOf(m.categoria_id) < 0) return false;
       if (f.cuentaId != null && f.cuentaId !== "" && String(m.cuenta_id) !== String(f.cuentaId)) return false;
       if (!(num(m.monto) >= minimo && num(m.monto) <= maximo)) return false;
       if (f.etiqueta && (m.etiquetas || []).indexOf(f.etiqueta) < 0) return false;
-      if (f.estado && (m.estado || "pagado") !== f.estado) return false;
+      if (f.estado === "planeado" ? !movimientoPlaneado(m, ahora) : f.estado && (m.estado || "pagado") !== f.estado) return false;
+      if (f.recurrente && !!m.programado_id !== (f.recurrente === "solo")) return false;
       var fecha = new Date(m.fecha);
+      if (f.rango && !(fecha >= f.rango.desde && fecha < f.rango.hasta)) return false;
       if (desde && fecha < desde) return false;
       if (hasta && fecha >= hasta) return false;
       if (!palabras.length) return true;
@@ -1589,6 +1609,7 @@
     calendarioMes: calendarioMes, suscripciones: suscripciones, alcanza: alcanza, mesVsPromedio: mesVsPromedio, numeroLibertad: numeroLibertad,
     desplazar: desplazar, nombrePeriodo: nombrePeriodo, nombreCorto: nombreCorto, enRango: enRango, totales: totales, arrastreAnterior: arrastreAnterior,
     porCategoria: porCategoria, porEtiqueta: porEtiqueta, vistaRapida: vistaRapida, serie: serie, proyeccion: proyeccion,
+    movimientoPlaneado: movimientoPlaneado, conteosCategorias: conteosCategorias, filtrarMetas: filtrarMetas,
     seguroParaGastar: seguroParaGastar, nombreDia: nombreDia, porDia: porDia, claveDia: claveDia, buscar: filtrarMovimientos, filtrarMovimientos: filtrarMovimientos,
     sinTildes: sinTildes, evaluar: evaluar, FRECUENCIAS: FRECUENCIAS, siguienteFecha: siguienteFecha,
     fechasPendientes: fechasPendientes, GRUPOS: GRUPOS, grupoDe: grupoDe, csv: csv, movimientosACsv: movimientosACsv, gestoDeslizar: gestoDeslizar, emojiPegado: emojiPegado,

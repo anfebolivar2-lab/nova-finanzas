@@ -115,6 +115,11 @@
     for (var i = 0; i < MONEDAS.length; i++) if (MONEDAS[i][0] === codigo) return { codigo: codigo, nombre: MONEDAS[i][1], bandera: MONEDAS[i][2] };
     return { codigo: codigo, nombre: codigo, bandera: "🏳️" };
   }
+  function banderaDeMoneda(codigo) {
+    var clave = String(codigo || "").trim().toUpperCase();
+    var moneda = MONEDAS.find(function (m) { return m[0] === clave; });
+    return moneda ? moneda[2] : "";
+  }
   function buscar(texto) {
     var q = sinTildes(texto);
     return MONEDAS.filter(function (m) { return !q || sinTildes(m[0] + " " + m[1]).indexOf(q) >= 0; })
@@ -197,7 +202,7 @@
     return null;
   }
 
-  var api = { detectar: detectar, MONEDAS: MONEDAS, BASE: BASE, info: info, buscar: buscar, tasaACOP: tasaACOP, aCOP: aCOP, formatoTasa: formatoTasa, leerTasa: leerTasa, formatoMonto: formatoMonto, convertir: convertir, formatoNumero: formatoNumero,
+  var api = { detectar: detectar, MONEDAS: MONEDAS, BASE: BASE, info: info, banderaDeMoneda: banderaDeMoneda, buscar: buscar, tasaACOP: tasaACOP, aCOP: aCOP, formatoTasa: formatoTasa, leerTasa: leerTasa, formatoMonto: formatoMonto, convertir: convertir, formatoNumero: formatoNumero,
     normalizarFawaz: normalizarFawaz, leerTRM: leerTRM, formatoTRM: formatoTRM, aplicarTRM: aplicarTRM, fechaTasaTexto: fechaTasaTexto };
   if (typeof module === "object" && module.exports) module.exports = api;
   else raiz.NovaMonedas = api;
