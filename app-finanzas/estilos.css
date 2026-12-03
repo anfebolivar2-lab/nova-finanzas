@@ -1663,18 +1663,20 @@ html.sencillo #hoja-mas .opcion-ia { display: none; }
 
 /* Acciones y filtros de movimientos */
 .saldo-cabecera { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-#saldo-anillo { flex: none; display: grid; justify-items: center; gap: 3px; --anillo-color: var(--r-progreso); }
+#saldo-anillo { flex: none; display: grid; justify-items: center; gap: 2px; --anillo-color: var(--r-progreso); }
+.saldo-cabecera .saldo-titulo { min-width: 0; flex: 1 1 auto; white-space: nowrap; text-align: left; }
 #saldo-anillo[data-nivel="bajo"] { --anillo-color: var(--r-aviso); }
 #saldo-anillo[data-nivel="critico"] { --anillo-color: var(--danger); }
-#saldo-anillo small { font-size: .7rem; text-transform: lowercase; }
+#saldo-anillo small { font-size: .62rem; line-height: 1; text-transform: lowercase; white-space: nowrap; }
+#saldo-anillo-valor { font-size: .72rem; line-height: 1; font-weight: 700; white-space: nowrap; letter-spacing: -.02em; }
 .saldo-anillo-circulo {
   display: grid; place-items: center; position: relative; isolation: isolate;
-  width: 66px; height: 66px; border-radius: 50%;
+  width: 56px; height: 56px; border-radius: 50%;
 }
 .saldo-anillo-circulo::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
   background: conic-gradient(var(--anillo-color) var(--anillo-pct, 0%), var(--barra-vacia) 0);
-  mask-image: radial-gradient(transparent 57%, black 59%);
+  mask-image: radial-gradient(transparent 62%, black 64%);
 }
 #hoja-acciones-rapidas { align-items: flex-end; }
 #hoja-acciones-rapidas .hoja {
